@@ -235,8 +235,8 @@
 
       <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
         <!-- Cloud Sync Pill -->
-        <button type="button" onclick="openBackupModal()" id="headerSyncBadge" class="rounded-full border theme-border px-2.5 py-1 text-[11px] font-semibold theme-muted hover:border-indigo-500" title="Configure Firebase Cloud Sync">
-          ☁️ Local Mode
+        <button type="button" onclick="openBackupModal()" id="headerSyncBadge" class="rounded-full border theme-border px-2.5 py-1 text-[11px] font-semibold theme-muted hover:border-indigo-500" title="Configure Firebase & OneDrive Sync">
+          ☁️ Auto-Sync Ready
         </button>
 
         <!-- Hide Balances Toggle -->
@@ -272,6 +272,28 @@
       </div>
     </div>
   </header>
+
+  <!-- Live Firebase & OneDrive Connection / Sync Strip -->
+  <div id="topSyncStatusStrip" class="border-b theme-border" style="background-color: var(--bg-surface-alt);">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px] sm:px-6">
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="topFirebaseStatusPill" class="inline-flex items-center gap-1.5 rounded-full border border-slate-300/80 bg-white/80 px-2.5 py-0.5 font-bold text-slate-700 dark:bg-slate-900/70 dark:text-slate-300">
+          <span id="topFirebaseDot" class="h-2 w-2 rounded-full bg-slate-400"></span>
+          <span id="topFirebaseStatusLabel">Firebase: Ready to Connect</span>
+        </span>
+        <span id="topOneDriveStatusPill" class="inline-flex items-center gap-1.5 rounded-full border border-sky-400/50 bg-sky-500/10 px-2.5 py-0.5 font-bold text-sky-800 dark:text-sky-300">
+          <span id="topOneDriveDot" class="h-2 w-2 rounded-full bg-sky-500"></span>
+          <span id="topOneDriveStatusLabel">OneDrive (lacvillalva@coa.gov.ph): Ready to Link</span>
+        </span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="topSyncLastActivity" class="theme-muted font-medium">Local storage active</span>
+        <button type="button" onclick="openBackupModal()" class="font-bold text-indigo-600 hover:underline">
+          Manage Sync →
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- ==================== PORTAL VIEW ==================== -->
   <main id="portalView" class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -1477,15 +1499,15 @@
 
       <!-- Local JSON Backup & Reset -->
       <div class="mt-4 space-y-3">
-        <div class="text-xs font-extrabold">OneDrive Live Folder Sync &amp; Local JSON Backup</div>
+        <div class="text-xs font-extrabold">OneDrive Account (<span class="text-sky-700">lacvillalva@coa.gov.ph</span>) Auto-Save &amp; JSON Backup</div>
         <p class="text-[11px] theme-muted">
-          Link a <code>.json</code> file inside your synced <strong>OneDrive</strong> folder on your PC/laptop so every change auto-saves directly to OneDrive, or use manual JSON download/restore on mobile.
+          Configured for OneDrive account <strong>lacvillalva@coa.gov.ph</strong>. Link your local OneDrive folder file on PC/Edge/Chrome for automatic file overwrites on every save, or download/restore your OneDrive JSON file anytime.
         </p>
 
         <div class="rounded-xl border border-sky-500/30 bg-sky-500/5 p-3">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs font-extrabold text-sky-700">📁 OneDrive Live .JSON File Link</span>
-            <span id="oneDriveStatusText" class="text-[11px] font-bold theme-muted">Not linked</span>
+            <span class="text-xs font-extrabold text-sky-700">📁 OneDrive Live .JSON (lacvillalva@coa.gov.ph)</span>
+            <span id="oneDriveStatusText" class="text-[11px] font-bold theme-muted">Target: lacvillalva_coa_gov_ph_budget_2026_2027.json</span>
           </div>
           <div class="mt-2.5 flex flex-wrap gap-2">
             <button type="button" onclick="linkOneDriveJsonFile()" class="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-500">
@@ -1493,6 +1515,9 @@
             </button>
             <button type="button" onclick="loadFromOneDriveJsonFile()" class="rounded-xl border theme-border px-3 py-1.5 text-xs font-semibold hover:border-sky-500">
               Open .JSON from OneDrive
+            </button>
+            <button type="button" onclick="openOneDrivePortal()" class="rounded-xl border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-500/10">
+              Open OneDrive Web
             </button>
             <button type="button" id="unlinkOneDriveBtn" onclick="unlinkOneDriveJsonFile()" class="hidden rounded-xl border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-600">
               Unlink
@@ -1519,11 +1544,14 @@
   <script>
     const STORAGE_KEY = 'budget_management_2026_2027_state_v1';
     const CLOUD_CFG_KEY = 'budget_management_cloud_cfg_v1';
+    const ONEDRIVE_ACCOUNT_EMAIL = 'lacvillalva@coa.gov.ph';
+    const ONEDRIVE_DEFAULT_FILENAME = 'lacvillalva_coa_gov_ph_budget_2026_2027.json';
 
     let scheduleGranularity = 'monthly';
     let sessionAppUnlocked = false;
     let pinMode = 'unlock'; // 'unlock' | 'setup' | 'disable'
     let cloudSyncTimer = null;
+    let cloudPollTimer = null;
     let oneDriveFileHandle = null;
     let oneDriveWriteTimer = null;
 
@@ -1865,15 +1893,30 @@
     /* ==================== FIREBASE REALTIME DB SYNC ==================== */
     function getCloudConfig() {
       try {
-        return JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || '{}');
+        const stored = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || '{}');
+        return {
+          dbUrl: stored.dbUrl || '',
+          syncKey: stored.syncKey || 'lacvillalva_coa_gov_ph_2027',
+          oneDriveAccount: stored.oneDriveAccount || ONEDRIVE_ACCOUNT_EMAIL
+        };
       } catch {
-        return {};
+        return {
+          dbUrl: '',
+          syncKey: 'lacvillalva_coa_gov_ph_2027',
+          oneDriveAccount: ONEDRIVE_ACCOUNT_EMAIL
+        };
       }
     }
 
     function setCloudConfig(cfg) {
-      localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cfg));
+      const merged = {
+        ...getCloudConfig(),
+        ...cfg,
+        oneDriveAccount: ONEDRIVE_ACCOUNT_EMAIL
+      };
+      localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(merged));
       updateCloudSyncUI();
+      startCloudAutoSyncLoop();
     }
 
     function normalizeFirebaseUrl(rawUrl, syncKey) {
@@ -1887,1502 +1930,56 @@
       const cfg = getCloudConfig();
       const badge = document.getElementById('headerSyncBadge');
       const statusTxt = document.getElementById('cloudSyncStatusText');
+      const fbPill = document.getElementById('topFirebaseStatusPill');
+      const fbDot = document.getElementById('topFirebaseDot');
+      const fbLabel = document.getElementById('topFirebaseStatusLabel');
+      const activityEl = document.getElementById('topSyncLastActivity');
+
       const connected = Boolean(cfg.dbUrl && cfg.syncKey);
+      const odLinked = Boolean(oneDriveFileHandle);
+
       if (badge) {
-        badge.textContent = connected ? `☁️ Synced (${cfg.syncKey})` : '☁️ Local Mode';
+        if (connected && odLinked) {
+          badge.textContent = '🟢 Firebase & OneDrive Syncing';
+        } else if (connected) {
+          badge.textContent = `🟢 Firebase Syncing (${cfg.syncKey})`;
+        } else if (odLinked) {
+          badge.textContent = '🔵 OneDrive Linked & Auto-Saving';
+        } else {
+          badge.textContent = '☁️ Sync Ready';
+        }
       }
+
       if (statusTxt) {
-        statusTxt.textContent = connected ? `Connected to room: ${cfg.syncKey}` : 'Not connected';
+        statusTxt.textContent = connected
+          ? `Connected & auto-syncing room: ${cfg.syncKey}`
+          : `Default room: ${cfg.syncKey} • OneDrive: ${ONEDRIVE_ACCOUNT_EMAIL}`;
       }
-    }
 
-    function scheduleCloudPush() {
-      const cfg = getCloudConfig();
-      if (!cfg.dbUrl || !cfg.syncKey) return;
-      clearTimeout(cloudSyncTimer);
-      cloudSyncTimer = setTimeout(() => pushToCloud(true), 800);
-    }
-
-    async function pushToCloud(silent = false) {
-      const cfg = getCloudConfig();
-      const endpoint = normalizeFirebaseUrl(cfg.dbUrl, cfg.syncKey);
-      if (!endpoint) return;
-      try {
-        const res = await fetch(endpoint, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(appState)
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        if (!silent) showToast('Pushed latest data to Firebase Cloud.');
-      } catch (err) {
-        console.warn('Cloud push failed:', err);
-        if (!silent) showToast('Cloud push failed. Check Firebase URL & Rules.');
-      }
-    }
-
-    async function syncFromCloud(silent = false) {
-      const cfg = getCloudConfig();
-      const endpoint = normalizeFirebaseUrl(cfg.dbUrl, cfg.syncKey);
-      if (!endpoint) return;
-      try {
-        const res = await fetch(endpoint);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const remote = await res.json();
-        if (remote && typeof remote === 'object' && Array.isArray(remote.accounts)) {
-          if ((remote.updatedAt || 0) >= (appState.updatedAt || 0) || !silent) {
-            appState = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...remote };
-            saveState(true);
-            renderAll();
-            if (!silent) showToast('Synced latest state from Firebase Cloud.');
-          }
+      if (fbPill && fbDot && fbLabel) {
+        if (connected) {
+          fbPill.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300';
+          fbDot.className = 'h-2 w-2 rounded-full bg-emerald-500 animate-pulse';
+          fbLabel.textContent = `Firebase: Connected & Syncing (${cfg.syncKey})`;
         } else {
-          await pushToCloud(true);
-          if (!silent) showToast('Initialized cloud room with your current data.');
+          fbPill.className = 'inline-flex items-center gap-1.5 rounded-full border border-slate-300/80 bg-white/80 px-2.5 py-0.5 font-bold text-slate-700 dark:bg-slate-900/70 dark:text-slate-300';
+          fbDot.className = 'h-2 w-2 rounded-full bg-amber-500';
+          fbLabel.textContent = 'Firebase: Not Connected (Set URL in Sync)';
         }
-      } catch (err) {
-        console.warn('Cloud pull failed:', err);
-        if (!silent) showToast('Could not reach Firebase URL. Verify Rules allow read/write.');
       }
-    }
 
-    async function connectAndSyncCloud() {
-      const dbUrl = (document.getElementById('fbDbUrlInput')?.value || '').trim();
-      const syncKey = (document.getElementById('fbSyncKeyInput')?.value || '').trim();
-      if (!dbUrl || !syncKey) {
-        showToast('Enter both your Firebase Database URL and Sync Room Key.');
-        return;
-      }
-      setCloudConfig({ dbUrl, syncKey });
-      await syncFromCloud(false);
-    }
-
-    function disconnectCloudSync() {
-      localStorage.removeItem(CLOUD_CFG_KEY);
-      updateCloudSyncUI();
-      showToast('Disconnected from Firebase Cloud Sync.');
-    }
-
-    /* ==================== NAVIGATION & MODALS ==================== */
-    function showPortalView() {
-      document.getElementById('portalView').classList.remove('hidden');
-      document.getElementById('workspaceView').classList.add('hidden');
-    }
-
-    function enterWorkspace(tab = 'dashboard', period = null) {
-      if (period) {
-        appState.selectedPeriod = period;
-        saveState();
-      }
-      document.getElementById('portalView').classList.add('hidden');
-      document.getElementById('workspaceView').classList.remove('hidden');
-      populatePeriodSelector();
-      switchTab(tab);
-      renderAll();
-    }
-
-    function switchTab(tabName) {
-      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
-      const target = document.getElementById(`tab-${tabName}`);
-      if (target) target.classList.remove('hidden');
-
-      document.querySelectorAll('[data-tab]').forEach(btn => {
-        const active = btn.getAttribute('data-tab') === tabName;
-        btn.classList.toggle('active', active);
-      });
-    }
-
-    function openModal(id) {
-      const m = document.getElementById(id);
-      if (m) m.classList.add('open');
-    }
-
-    function closeModal(id) {
-      const m = document.getElementById(id);
-      if (m) m.classList.remove('open');
-    }
-
-    function openBackupModal() {
-      const cfg = getCloudConfig();
-      const urlEl = document.getElementById('fbDbUrlInput');
-      const keyEl = document.getElementById('fbSyncKeyInput');
-      if (urlEl) urlEl.value = cfg.dbUrl || '';
-      if (keyEl) keyEl.value = cfg.syncKey || '';
-      updateCloudSyncUI();
-      openModal('backupModal');
-    }
-
-    function populatePeriodSelector() {
-      const sel = document.getElementById('periodSelect');
-      if (!sel) return;
-      const periods = ['2026-12'];
-      for (let m = 1; m <= 12; m++) {
-        periods.push(`2027-${String(m).padStart(2, '0')}`);
-      }
-      sel.innerHTML = periods.map(p => `<option value="${p}">${formatMonthName(p)}</option>`).join('');
-      sel.value = periods.includes(appState.selectedPeriod) ? appState.selectedPeriod : '2026-12';
-    }
-
-    function changeSelectedPeriod(val) {
-      appState.selectedPeriod = val;
-      const qeDate = document.getElementById('qeDate');
-      if (qeDate) {
-        qeDate.value = val === '2026-12' ? '2026-12-09' : `${val}-01`;
-      }
-      saveState();
-      renderAll();
-    }
-
-    /* ==================== BALANCE ROLL-FORWARD ENGINE ==================== */
-    function computeAccountBalanceAt(accountId, targetDate) {
-      const acc = appState.accounts.find(a => a.id === accountId);
-      if (!acc) return 0;
-      let bal = Number(acc.startDec9_2026) || 0;
-      if (!targetDate) return bal;
-
-      appState.transactions.forEach(tx => {
-        if (tx.date > targetDate) return;
-        const amt = Number(tx.amount) || 0;
-        if (tx.type === 'addition' && tx.accountId === accountId) {
-          bal += amt;
-        } else if ((tx.type === 'expense_cash' || tx.type === 'cc_payment' || tx.type === 'investment') && tx.accountId === accountId) {
-          bal -= amt;
-        } else if (tx.type === 'transfer') {
-          if (tx.accountId === accountId) bal -= amt;
-          if (tx.targetAccountId === accountId) bal += amt;
-        }
-      });
-      return bal;
-    }
-
-    function computeTotalCashAt(targetDate) {
-      return appState.accounts.reduce((sum, a) => sum + computeAccountBalanceAt(a.id, targetDate), 0);
-    }
-
-    function computeCardBalanceAt(cardId, targetDate) {
-      const card = appState.creditCards.find(c => c.id === cardId);
-      if (!card) return 0;
-      let debt = (Number(card.startStatementDue) || 0) + (Number(card.startUnbilled) || 0);
-      if (!targetDate) return debt;
-
-      appState.transactions.forEach(tx => {
-        if (tx.date > targetDate) return;
-        const amt = Number(tx.amount) || 0;
-        if (tx.type === 'expense_cc' && tx.accountId === cardId) {
-          debt += amt;
-        } else if (tx.type === 'cc_payment' && tx.targetAccountId === cardId) {
-          debt -= amt;
-        }
-      });
-      return Math.max(0, debt);
-    }
-
-    function getEntityName(id) {
-      const acc = appState.accounts.find(a => a.id === id);
-      if (acc) return acc.name;
-      const cc = appState.creditCards.find(c => c.id === id);
-      if (cc) return cc.name;
-      return 'Unassigned';
-    }
-
-    function formatTypeBadge(type) {
-      const map = {
-        addition: ['Addition', 'bg-emerald-500/15 text-emerald-700'],
-        expense_cash: ['Cash Expense', 'bg-rose-500/15 text-rose-700'],
-        expense_cc: ['Card Swipe', 'bg-amber-500/15 text-amber-700'],
-        cc_payment: ['Card Payment', 'bg-sky-500/15 text-sky-700'],
-        transfer: ['Transfer', 'bg-slate-500/15 text-slate-700'],
-        investment: ['P2 Invest', 'bg-indigo-500/15 text-indigo-700']
-      };
-      const [label, cls] = map[type] || ['Entry', 'bg-slate-500/15 text-slate-700'];
-      return `<span class="rounded-full px-2 py-0.5 text-[10px] font-bold ${cls}">${label}</span>`;
-    }
-
-    function getPositionMarketValue(dep) {
-      return dep.marketValue !== undefined && dep.marketValue !== null && dep.marketValue !== ''
-        ? Number(dep.marketValue) || 0
-        : Number(dep.amount) || 0;
-    }
-
-    /* ==================== QUICK ENTRY & CATEGORIES ==================== */
-    function syncQuickEntryForm() {
-      const type = document.getElementById('qeType')?.value || 'expense_cash';
-      const catSel = document.getElementById('qeCategory');
-      const accSel = document.getElementById('qeAccount');
-      const targetWrap = document.getElementById('qeTargetAccountWrap');
-      const targetSel = document.getElementById('qeTargetAccount');
-      const accLabel = document.getElementById('qeAccountLabel');
-      const targetLabel = document.getElementById('qeTargetAccountLabel');
-
-      const expCats = Object.keys(appState.budgetCaps);
-      const incCats = appState.incomeCategories;
-
-      if (catSel) {
-        if (type === 'addition') {
-          catSel.innerHTML = incCats.map(c => `<option value="${c}">${c}</option>`).join('');
-        } else if (type === 'cc_payment') {
-          catSel.innerHTML = `<option value="Credit Card Payment">Credit Card Payment</option>`;
-        } else if (type === 'transfer') {
-          catSel.innerHTML = `<option value="Account Transfer">Account Transfer</option>`;
+      if (activityEl) {
+        const stamp = appState.updatedAt
+          ? new Date(appState.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+          : '';
+        if (connected && odLinked) {
+          activityEl.textContent = `Live sync active • Auto-saving to ${oneDriveFileHandle.name}${stamp ? ` • ${stamp}` : ''}`;
+        } else if (connected) {
+          activityEl.textContent = `Firebase auto-sync active • OneDrive (${ONEDRIVE_ACCOUNT_EMAIL}) ready${stamp ? ` • ${stamp}` : ''}`;
+        } else if (odLinked) {
+          activityEl.textContent = `OneDrive (${ONEDRIVE_ACCOUNT_EMAIL}) auto-saving to ${oneDriveFileHandle.name}${stamp ? ` • ${stamp}` : ''}`;
         } else {
-          catSel.innerHTML = expCats.map(c => `<option value="${c}">${c}</option>`).join('');
-        }
-      }
-
-      const accOpts = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
-      const ccOpts = appState.creditCards.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-
-      if (accSel) {
-        if (type === 'expense_cc') {
-          if (accLabel) accLabel.textContent = 'Credit Card Used';
-          accSel.innerHTML = ccOpts || `<option value="">No cards added</option>`;
-        } else {
-          if (accLabel) accLabel.textContent = type === 'addition' ? 'Destination Account' : 'Source Cash Account';
-          accSel.innerHTML = accOpts;
-        }
-      }
-
-      if (targetWrap && targetSel) {
-        if (type === 'cc_payment') {
-          targetWrap.classList.remove('hidden');
-          if (targetLabel) targetLabel.textContent = 'Credit Card Paid';
-          targetSel.innerHTML = ccOpts;
-        } else if (type === 'transfer') {
-          targetWrap.classList.remove('hidden');
-          if (targetLabel) targetLabel.textContent = 'Destination Account';
-          targetSel.innerHTML = accOpts;
-        } else {
-          targetWrap.classList.add('hidden');
-        }
-      }
-
-      // Also sync deploy & income modals
-      const depAcc = document.getElementById('depAccountInput');
-      if (depAcc) {
-        const prev = depAcc.value;
-        depAcc.innerHTML = accOpts;
-        if (prev && [...depAcc.options].some(o => o.value === prev)) depAcc.value = prev;
-      }
-      const incAcc = document.getElementById('invIncAccInput');
-      if (incAcc) {
-        incAcc.innerHTML = accOpts;
-      }
-    }
-
-    function toggleQuickNewCategoryBox(show) {
-      const box = document.getElementById('qeNewCategoryBox');
-      if (!box) return;
-      box.classList.toggle('hidden', !show);
-      if (show) document.getElementById('qeNewCatName')?.focus();
-    }
-
-    function saveQuickNewCategory() {
-      const name = (document.getElementById('qeNewCatName')?.value || '').trim();
-      const cap = parsePHPInput(document.getElementById('qeNewCatCap')?.value);
-      const type = document.getElementById('qeType')?.value || 'expense_cash';
-      if (!name) {
-        showToast('Enter a category name.');
-        return;
-      }
-      if (type === 'addition') {
-        if (!appState.incomeCategories.includes(name)) {
-          appState.incomeCategories.push(name);
-        }
-      } else {
-        if (!(name in appState.budgetCaps)) {
-          appState.budgetCaps[name] = cap;
-        }
-      }
-      document.getElementById('qeNewCatName').value = '';
-      document.getElementById('qeNewCatCap').value = '';
-      toggleQuickNewCategoryBox(false);
-      saveState();
-      syncQuickEntryForm();
-      const catSel = document.getElementById('qeCategory');
-      if (catSel) catSel.value = name;
-      renderBudgetProgress();
-      showToast(`Category "${name}" added.`);
-    }
-
-    function handleQuickEntrySubmit(e) {
-      e.preventDefault();
-      const date = document.getElementById('qeDate').value;
-      const type = document.getElementById('qeType').value;
-      const amount = parsePHPInput(document.getElementById('qeAmount').value);
-      const category = document.getElementById('qeCategory').value;
-      const accountId = document.getElementById('qeAccount').value;
-      const targetAccountId = (type === 'cc_payment' || type === 'transfer')
-        ? document.getElementById('qeTargetAccount').value
-        : null;
-      const note = (document.getElementById('qeNote').value || '').trim();
-
-      if (amount <= 0 || !accountId) {
-        showToast('Please enter a valid amount and account/card.');
-        return;
-      }
-      if (type === 'transfer' && accountId === targetAccountId) {
-        showToast('Choose two different accounts for a transfer.');
-        return;
-      }
-
-      appState.transactions.push({
-        id: 'tx-' + Date.now(),
-        date,
-        type,
-        amount,
-        category,
-        accountId,
-        targetAccountId,
-        note
-      });
-
-      document.getElementById('qeAmount').value = '';
-      document.getElementById('qeNote').value = '';
-      saveState();
-      renderAll();
-      showToast('Transaction saved & roll-forward updated.');
-    }
-
-    /* ==================== RENDER DASHBOARD KPIs & LISTS ==================== */
-    function renderKPIs() {
-      const bounds = getPeriodBounds(appState.selectedPeriod);
-      const openCash = computeTotalCashAt(bounds.prevEnd);
-      const endCash = computeTotalCashAt(bounds.end);
-
-      let inflows = 0;
-      let outflows = 0;
-      appState.transactions.forEach(tx => {
-        if (tx.date >= bounds.start && tx.date <= bounds.end) {
-          const amt = Number(tx.amount) || 0;
-          if (tx.type === 'addition') inflows += amt;
-          else if (tx.type === 'expense_cash' || tx.type === 'cc_payment' || tx.type === 'investment') outflows += amt;
-        }
-      });
-
-      const ccDebt = appState.creditCards.reduce((s, c) => s + computeCardBalanceAt(c.id, bounds.end), 0);
-      const invVal = appState.deployedPositions
-        .filter(d => !d.date || d.date <= bounds.end)
-        .reduce((s, d) => s + getPositionMarketValue(d), 0);
-      const netWorth = endCash + invVal - ccDebt;
-
-      document.getElementById('kpiOpeningCash').textContent = formatPHP(openCash);
-      document.getElementById('kpiOpeningSub').textContent = bounds.prevEnd ? `As of ${bounds.prevEnd}` : 'Dec 9, 2026 Base';
-      document.getElementById('kpiInflows').textContent = formatPHP(inflows, true);
-      document.getElementById('kpiOutflows').textContent = formatPHP(-outflows, true);
-      document.getElementById('kpiEndingCash').textContent = formatPHP(endCash);
-      document.getElementById('kpiNetWorthSub').textContent = `Net Worth: ${formatPHP(netWorth)}`;
-    }
-
-    function renderBudgetProgress() {
-      const box = document.getElementById('budgetProgressList');
-      if (!box) return;
-      const bounds = getPeriodBounds(appState.selectedPeriod);
-
-      const spentMap = {};
-      appState.transactions.forEach(tx => {
-        if (tx.date >= bounds.start && tx.date <= bounds.end && (tx.type === 'expense_cash' || tx.type === 'expense_cc')) {
-          spentMap[tx.category] = (spentMap[tx.category] || 0) + (Number(tx.amount) || 0);
-        }
-      });
-
-      const cats = Object.keys(appState.budgetCaps);
-      if (!cats.length) {
-        box.innerHTML = `<p class="text-xs theme-muted">No expense categories configured.</p>`;
-        return;
-      }
-
-      box.innerHTML = cats.map(cat => {
-        const cap = Number(appState.budgetCaps[cat]) || 0;
-        const spent = spentMap[cat] || 0;
-        const pct = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
-        const over = cap > 0 && spent > cap;
-        const barColor = over ? 'bg-rose-600' : pct >= 80 ? 'bg-amber-500' : 'bg-indigo-600';
-
-        return `
-          <div class="space-y-1">
-            <div class="flex items-center justify-between text-xs">
-              <span class="font-semibold">${cat}</span>
-              <span class="font-bold ${over ? 'text-rose-600' : ''}">${formatPHP(spent)} / ${formatPHP(cap)}</span>
-            </div>
-            <div class="h-2 w-full rounded-full bg-slate-200/70 dark:bg-slate-800">
-              <div class="h-2 rounded-full ${barColor}" style="width:${pct}%"></div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function renderAlerts() {
-      const box = document.getElementById('alertsContainer');
-      if (!box) return;
-      const alerts = [];
-      const bounds = getPeriodBounds(appState.selectedPeriod);
-      const endCash = computeTotalCashAt(bounds.end);
-      const totalSinking = appState.sinkingFunds.reduce((s, f) => s + (Number(f.saved) || 0), 0);
-      const freeCash = endCash - totalSinking;
-
-      if (freeCash < 0) {
-        alerts.push(`⚠️ Earmarked Sinking Funds (${formatPHP(totalSinking)}) exceed projected Ending Cash (${formatPHP(endCash)}) by ${formatPHP(Math.abs(freeCash))}.`);
-      }
-
-      appState.creditCards.forEach(c => {
-        const bal = computeCardBalanceAt(c.id, bounds.end);
-        if (c.limit > 0 && bal / c.limit >= 0.75) {
-          alerts.push(`💳 ${c.name} utilization is at ${((bal / c.limit) * 100).toFixed(0)}% (${formatPHP(bal)} of ${formatPHP(c.limit)}).`);
-        }
-      });
-
-      box.innerHTML = alerts.map(msg => `
-        <div class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-          ${msg}
-        </div>
-      `).join('');
-    }
-
-    function renderRecentTx() {
-      const tbody = document.getElementById('recentTxBody');
-      if (!tbody) return;
-      const bounds = getPeriodBounds(appState.selectedPeriod);
-      const rows = appState.transactions
-        .filter(tx => tx.date >= bounds.start && tx.date <= bounds.end)
-        .sort((a, b) => b.date.localeCompare(a.date))
-        .slice(0, 10);
-
-      if (!rows.length) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center theme-muted">No entries logged for ${formatMonthName(appState.selectedPeriod)} yet.</td></tr>`;
-        return;
-      }
-
-      tbody.innerHTML = rows.map(tx => {
-        const sign = tx.type === 'addition' ? 1 : -1;
-        const accText = tx.targetAccountId
-          ? `${getEntityName(tx.accountId)} → ${getEntityName(tx.targetAccountId)}`
-          : getEntityName(tx.accountId);
-        return `
-          <tr>
-            <td class="py-2 pr-3 whitespace-nowrap">${tx.date}</td>
-            <td class="py-2 pr-3 whitespace-nowrap">${formatTypeBadge(tx.type)}</td>
-            <td class="py-2 pr-3 font-semibold">${tx.note}</td>
-            <td class="py-2 pr-3 theme-muted">${tx.category}</td>
-            <td class="py-2 pr-3 theme-muted">${accText}</td>
-            <td class="py-2 pr-3 text-right font-bold ${tx.type === 'addition' ? 'text-emerald-600' : ''}">${formatPHP(sign * tx.amount, true)}</td>
-            <td class="py-2 text-right whitespace-nowrap">
-              <button type="button" onclick="openEditTransactionModal('${tx.id}')" class="text-xs font-semibold text-indigo-600 hover:underline">Edit</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
-    }
-
-    /* ==================== ACCOUNTS & RUNNING STATEMENT ==================== */
-    function ensurePhBrokerages() {
-      let added = 0;
-      if (!appState.accounts.some(a => a.name.toLowerCase().includes('first metro') || a.name.toLowerCase().includes('firstmetro'))) {
-        appState.accounts.push({ id: 'acc-firstmetro-' + Date.now(), name: 'First Metro Securities Brokerage', type: 'PSE Brokerage Investment Fund', startDec9_2026: 0 });
-        added++;
-      }
-      if (!appState.accounts.some(a => a.name.toLowerCase().includes('col financial'))) {
-        appState.accounts.push({ id: 'acc-col-' + (Date.now() + 1), name: 'COL Financial Brokerage', type: 'PSE Brokerage Investment Fund', startDec9_2026: 0 });
-        added++;
-      }
-      if (added > 0) {
-        saveState();
-        renderAll();
-        showToast('Added First Metro Securities & COL Financial under PSE Brokerage Investment Fund.');
-      } else {
-        classifyBrokersAsPseFund();
-      }
-    }
-
-    function classifyBrokersAsPseFund() {
-      if (!appState.accountTypes.includes('PSE Brokerage Investment Fund')) {
-        appState.accountTypes.push('PSE Brokerage Investment Fund');
-      }
-      let updated = 0;
-      appState.accounts.forEach(a => {
-        if (isInvestmentFundAccount(a) && a.type !== 'PSE Brokerage Investment Fund') {
-          a.type = 'PSE Brokerage Investment Fund';
-          updated++;
-        }
-      });
-      saveState();
-      renderAll();
-      showToast(updated > 0
-        ? `Classified ${updated} brokerage account(s) as PSE Brokerage Investment Fund.`
-        : 'All brokerage accounts are already linked to PSE Brokerage Investment Fund.');
-    }
-
-    function updateAccountStartBalance(id, val) {
-      const acc = appState.accounts.find(a => a.id === id);
-      if (!acc) return;
-      acc.startDec9_2026 = parsePHPInput(val);
-      saveState();
-      renderAll();
-      showToast(`Updated ${acc.name} Dec 9 starting balance.`);
-    }
-
-    function renderAccounts() {
-      const grid = document.getElementById('accountsGrid');
-      const bounds = getPeriodBounds(appState.selectedPeriod);
-      if (grid) {
-        grid.innerHTML = appState.accounts.map(acc => {
-          const periodBal = computeAccountBalanceAt(acc.id, bounds.end);
-          const end2027Bal = computeAccountBalanceAt(acc.id, '2027-12-31');
-          return `
-            <div class="theme-surface-alt rounded-2xl p-4">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <span class="rounded-full bg-indigo-600/10 px-2 py-0.5 text-[10px] font-bold text-indigo-600">${acc.type}</span>
-                  <h3 class="mt-1.5 text-sm font-extrabold">${acc.name}</h3>
-                </div>
-                <div class="flex gap-1.5">
-                  <button type="button" onclick="inspectAccountLedger('${acc.id}')" class="rounded-lg border theme-border px-2 py-1 text-[11px] font-semibold hover:border-indigo-500" title="View Running Ledger">🧾 Ledger</button>
-                  <button type="button" onclick="openAccountModal('${acc.id}')" class="rounded-lg border theme-border px-2 py-1 text-[11px] font-semibold hover:border-indigo-500">✎ Edit</button>
-                </div>
-              </div>
-
-              <div class="mt-3 space-y-1 text-xs">
-                <div class="flex justify-between">
-                  <span class="theme-muted">Period End (${formatMonthName(appState.selectedPeriod)}):</span>
-                  <span class="font-bold">${formatPHP(periodBal)}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span class="theme-muted">Projected Dec 31, 2027:</span>
-                  <span class="font-bold text-indigo-600">${formatPHP(end2027Bal)}</span>
-                </div>
-              </div>
-
-              <div class="mt-3 border-t theme-border pt-2.5 flex items-center justify-between gap-2">
-                <label class="text-[11px] font-semibold theme-muted">Dec 9 Bal:</label>
-                <input type="text" inputmode="decimal" value="${formatCurrencyInputValue((Number(acc.startDec9_2026) || 0).toFixed(2), true)}"
-                  onchange="updateAccountStartBalance('${acc.id}', this.value)"
-                  class="theme-input php-currency-input !w-36 !py-1 !text-xs text-right font-bold" />
-              </div>
-            </div>
-          `;
-        }).join('');
-      }
-
-      const sel = document.getElementById('accountLedgerSelect');
-      if (sel) {
-        const prev = sel.value;
-        sel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name} (${a.type})</option>`).join('');
-        if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
-      }
-      renderAccountStatementLedger();
-    }
-
-    function inspectAccountLedger(accId) {
-      const sel = document.getElementById('accountLedgerSelect');
-      if (sel) {
-        sel.value = accId;
-        renderAccountStatementLedger();
-        sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }
-
-    function renderAccountStatementLedger() {
-      const sel = document.getElementById('accountLedgerSelect');
-      const sumBox = document.getElementById('accountLedgerSummary');
-      const tbody = document.getElementById('accountStatementBody');
-      if (!sel || !tbody) return;
-
-      const acc = appState.accounts.find(a => a.id === sel.value) || appState.accounts[0];
-      if (!acc) return;
-
-      const openBal = Number(acc.startDec9_2026) || 0;
-      let running = openBal;
-      let totalIn = 0;
-      let totalOut = 0;
-
-      const relevant = appState.transactions
-        .filter(tx => tx.accountId === acc.id || tx.targetAccountId === acc.id)
-        .sort((a, b) => a.date.localeCompare(b.date));
-
-      const rowsHtml = relevant.map(tx => {
-        const amt = Number(tx.amount) || 0;
-        let delta = 0;
-        if (tx.type === 'addition' && tx.accountId === acc.id) delta = amt;
-        else if ((tx.type === 'expense_cash' || tx.type === 'cc_payment' || tx.type === 'investment') && tx.accountId === acc.id) delta = -amt;
-        else if (tx.type === 'transfer') {
-          if (tx.accountId === acc.id) delta -= amt;
-          if (tx.targetAccountId === acc.id) delta += amt;
-        }
-        if (delta >= 0) totalIn += delta;
-        else totalOut += Math.abs(delta);
-
-        const beg = running;
-        running += delta;
-
-        return `
-          <tr>
-            <td class="py-2 pr-3 whitespace-nowrap">${tx.date}</td>
-            <td class="py-2 pr-3 whitespace-nowrap">${formatTypeBadge(tx.type)}</td>
-            <td class="py-2 pr-3 font-semibold">${tx.note}</td>
-            <td class="py-2 pr-3 text-right theme-muted">${formatPHP(beg)}</td>
-            <td class="py-2 pr-3 text-right font-bold ${delta >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${formatPHP(delta, true)}</td>
-            <td class="py-2 text-right font-extrabold">${formatPHP(running)}</td>
-          </tr>
-        `;
-      }).join('');
-
-      if (sumBox) {
-        sumBox.innerHTML = `
-          <div class="theme-surface-alt rounded-xl p-3">
-            <div class="text-[10px] font-bold uppercase theme-muted">Dec 9 Beginning Bal</div>
-            <div class="mt-1 text-sm font-extrabold">${formatPHP(openBal)}</div>
-          </div>
-          <div class="theme-surface-alt rounded-xl p-3">
-            <div class="text-[10px] font-bold uppercase theme-muted">Total Credits / Inflows</div>
-            <div class="mt-1 text-sm font-extrabold text-emerald-600">${formatPHP(totalIn, true)}</div>
-          </div>
-          <div class="theme-surface-alt rounded-xl p-3">
-            <div class="text-[10px] font-bold uppercase theme-muted">Total Debits / Outflows</div>
-            <div class="mt-1 text-sm font-extrabold text-rose-600">${formatPHP(-totalOut, true)}</div>
-          </div>
-          <div class="theme-surface-alt rounded-xl p-3">
-            <div class="text-[10px] font-bold uppercase theme-muted">Ending Balance</div>
-            <div class="mt-1 text-sm font-extrabold text-indigo-600">${formatPHP(running)}</div>
-          </div>
-        `;
-      }
-
-      tbody.innerHTML =
-        `<tr class="bg-indigo-500/5 font-semibold">
-          <td class="py-2 pr-3">2026-12-09</td>
-          <td class="py-2 pr-3"><span class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-700">Opening</span></td>
-          <td class="py-2 pr-3">Starting Balance (Dec 9, 2026)</td>
-          <td class="py-2 pr-3 text-right">${formatPHP(openBal)}</td>
-          <td class="py-2 pr-3 text-right">₱0.00</td>
-          <td class="py-2 text-right font-extrabold">${formatPHP(openBal)}</td>
-        </tr>` +
-        (rowsHtml || `<tr><td colspan="6" class="py-4 text-center theme-muted">No transactions recorded for this account yet.</td></tr>`);
-    }
-
-    function openAccountModal(editId = null) {
-      const title = document.getElementById('accountModalTitle');
-      const idInp = document.getElementById('accEditIdInput');
-      const nameInp = document.getElementById('accNameInput');
-      const typeSel = document.getElementById('accTypeInput');
-      const startInp = document.getElementById('accStartInput');
-      const delBtn = document.getElementById('accDeleteBtn');
-
-      typeSel.innerHTML = appState.accountTypes.map(t => `<option value="${t}">${t}</option>`).join('');
-      toggleAddAccountTypeBox(false);
-
-      if (editId) {
-        const acc = appState.accounts.find(a => a.id === editId);
-        if (!acc) return;
-        title.textContent = 'Edit Cash / Bank Account';
-        idInp.value = acc.id;
-        nameInp.value = acc.name;
-        if (!appState.accountTypes.includes(acc.type)) {
-          appState.accountTypes.push(acc.type);
-          typeSel.innerHTML = appState.accountTypes.map(t => `<option value="${t}">${t}</option>`).join('');
-        }
-        typeSel.value = acc.type;
-        setCurrencyField('accStartInput', acc.startDec9_2026);
-        delBtn.classList.remove('hidden');
-      } else {
-        title.textContent = 'Add Cash / Bank Account';
-        idInp.value = '';
-        nameInp.value = '';
-        setCurrencyField('accStartInput', 0);
-        delBtn.classList.add('hidden');
-      }
-      openModal('accountModal');
-    }
-
-    function toggleAddAccountTypeBox(show) {
-      const box = document.getElementById('newAccTypeBox');
-      if (box) box.classList.toggle('hidden', !show);
-    }
-
-    function saveNewAccountType() {
-      const val = (document.getElementById('newAccTypeName')?.value || '').trim();
-      if (!val) return;
-      if (!appState.accountTypes.includes(val)) {
-        appState.accountTypes.push(val);
-      }
-      const typeSel = document.getElementById('accTypeInput');
-      typeSel.innerHTML = appState.accountTypes.map(t => `<option value="${t}">${t}</option>`).join('');
-      typeSel.value = val;
-      document.getElementById('newAccTypeName').value = '';
-      toggleAddAccountTypeBox(false);
-      saveState();
-      showToast(`Added account type "${val}".`);
-    }
-
-    function handleSaveAccount(e) {
-      e.preventDefault();
-      const id = document.getElementById('accEditIdInput').value;
-      const name = (document.getElementById('accNameInput').value || '').trim();
-      const type = document.getElementById('accTypeInput').value;
-      const startDec9_2026 = parsePHPInput(document.getElementById('accStartInput').value);
-      if (!name) return;
-
-      if (id) {
-        const acc = appState.accounts.find(a => a.id === id);
-        if (acc) {
-          acc.name = name;
-          acc.type = type;
-          acc.startDec9_2026 = startDec9_2026;
-        }
-      } else {
-        appState.accounts.push({
-          id: 'acc-' + Date.now(),
-          name,
-          type,
-          startDec9_2026
-        });
-      }
-      closeModal('accountModal');
-      saveState();
-      renderAll();
-      showToast(`Saved account "${name}".`);
-    }
-
-    function deleteEditingAccount() {
-      const id = document.getElementById('accEditIdInput').value;
-      if (!id || appState.accounts.length <= 1) {
-        showToast('At least one cash account must remain.');
-        return;
-      }
-      appState.accounts = appState.accounts.filter(a => a.id !== id);
-      closeModal('accountModal');
-      saveState();
-      renderAll();
-      showToast('Account deleted.');
-    }
-
-    /* ==================== CREDIT CARDS & SINKING FUNDS ==================== */
-    function renderCreditCards() {
-      const grid = document.getElementById('creditCardsGrid');
-      const bounds = getPeriodBounds(appState.selectedPeriod);
-      if (grid) {
-        grid.innerHTML = appState.creditCards.map(cc => {
-          const curDebt = computeCardBalanceAt(cc.id, bounds.end);
-          const avail = Math.max(0, (Number(cc.limit) || 0) - curDebt);
-          const util = cc.limit > 0 ? Math.min(100, (curDebt / cc.limit) * 100) : 0;
-
-          return `
-            <div class="theme-surface-alt rounded-2xl p-4">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <h3 class="text-sm font-extrabold">${cc.name}</h3>
-                  <div class="text-[11px] theme-muted">Cutoff: Day ${cc.cutoffDay} • Due: Day ${cc.dueDay}</div>
-                </div>
-                <div class="flex gap-1.5">
-                  <button type="button" onclick="inspectCardLedger('${cc.id}')" class="rounded-lg border theme-border px-2 py-1 text-[11px] font-semibold hover:border-indigo-500">🧾 Ledger</button>
-                  <button type="button" onclick="openCardModal('${cc.id}')" class="rounded-lg border theme-border px-2 py-1 text-[11px] font-semibold hover:border-indigo-500">✎ Edit</button>
-                </div>
-              </div>
-
-              <div class="mt-3 grid grid-cols-3 gap-2 text-xs">
-                <div>
-                  <div class="text-[10px] theme-muted">Current Debt</div>
-                  <div class="font-extrabold text-rose-600">${formatPHP(curDebt)}</div>
-                </div>
-                <div>
-                  <div class="text-[10px] theme-muted">Available Limit</div>
-                  <div class="font-bold text-emerald-600">${formatPHP(avail)}</div>
-                </div>
-                <div>
-                  <div class="text-[10px] theme-muted">Credit Limit</div>
-                  <div class="font-semibold">${formatPHP(cc.limit)}</div>
-                </div>
-              </div>
-
-              <div class="mt-2.5 h-2 w-full rounded-full bg-slate-200/70 dark:bg-slate-800">
-                <div class="h-2 rounded-full ${util >= 75 ? 'bg-rose-600' : 'bg-indigo-600'}" style="width:${util}%"></div>
-              </div>
-            </div>
-          `;
-        }).join('');
-      }
-
-      const sel = document.getElementById('cardLedgerSelect');
-      if (sel) {
-        const prev = sel.value;
-        sel.innerHTML = appState.creditCards.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-        if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
-      }
-      renderCardStatementLedger();
-    }
-
-    function inspectCardLedger(cardId) {
-      const sel = document.getElementById('cardLedgerSelect');
-      if (sel) {
-        sel.value = cardId;
-        renderCardStatementLedger();
-        sel.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }
-
-    function renderCardStatementLedger() {
-      const sel = document.getElementById('cardLedgerSelect');
-      const sumBox = document.getElementById('cardLedgerSummary');
-      const tbody = document.getElementById('cardStatementBody');
-      if (!sel || !tbody) return;
-
-      const card = appState.creditCards.find(c => c.id === sel.value) || appState.creditCards[0];
-      if (!card) {
-        tbody.innerHTML = `<tr><td colspan="6" class="py-4 text-center theme-muted">No credit cards configured.</td></tr>`;
-        return;
-      }
-
-      const openDebt = (Number(card.startStatementDue) || 0) + (Number(card.startUnbilled) || 0);
-      let running = openDebt;
-      let totalSwipes = 0;
-      let totalPayments = 0;
-
-      const txs = appState.transactions
-        .filter(tx => (tx.type === 'expense_cc' && tx.accountId === card.id) || (tx.type === 'cc_payment' && tx.targetAccountId === card.id))
-        .sort((a, b) => a.date.localeCompare(b.date));
-
-      const rowsHtml = txs.map(tx => {
-        const amt = Number(tx.amount) || 0;
-        const delta = tx.type === 'expense_cc' ? amt : -amt;
-        if (delta > 0) totalSwipes += amt;
-        else totalPayments += amt;
-        const beg = running;
-        running = Math.max(0, running + delta);
-
-        return `
-          <tr>
-            <td class="py-2 pr-3 whitespace-nowrap">${tx.date}</td>
-            <td class="py-2 pr-3 whitespace-nowrap">${formatTypeBadge(tx.type)}</td>
-            <td class="py-2 pr-3 font-semibold">${tx.note}</td>
-            <td class="py-2 pr-3 text-right theme-muted">${formatPHP(beg)}</td>
-            <td class="py-2 pr-3 text-right font-bold ${delta > 0 ? 'text-amber-700' : 'text-emerald-600'}">${formatPHP(delta, true)}</td>
-            <td class="py-2 text-right font-extrabold">${formatPHP(running)}</td>
-          </tr>
-        `;
-      }).join('');
-
-      if (sumBox) {
-        sumBox.innerHTML = `
-          <div class="theme-surface-alt rounded-xl p-3">
-            <div class="text-[10px] font-bold uppercase theme-muted">Dec 9 Beginning Debt</div>
-            <div class="mt-1 text-sm font-extrabold">${formatPHP(openDebt)}</div>
-          </div>
-          <div class="theme-surface-alt rounded-xl p-3">
-            <div class="text-[10px] font-bold uppercase theme-muted">Total New Swipes (+)</div>
-            <div class="mt-1 text-sm font-extrabold text-amber-700">${formatPHP(totalSwipes, true)}</div>
-          </div>
-          <div class="theme-surface-alt rounded-xl p-3">
-            <div class="text-[10px] font-bold uppercase theme-muted">Total Payments (−)</div>
-            <div class="mt-1 text-sm font-extrabold text-emerald-600">${formatPHP(-totalPayments, true)}</div>
-          </div>
-          <div class="theme-surface-alt rounded-xl p-3">
-            <div class="text-[10px] font-bold uppercase theme-muted">Ending Card Balance</div>
-            <div class="mt-1 text-sm font-extrabold text-rose-600">${formatPHP(running)}</div>
-          </div>
-        `;
-      }
-
-      tbody.innerHTML =
-        `<tr class="bg-amber-500/5 font-semibold">
-          <td class="py-2 pr-3">2026-12-09</td>
-          <td class="py-2 pr-3"><span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-800">Opening</span></td>
-          <td class="py-2 pr-3">Statement Due (${formatPHP(card.startStatementDue)}) + Unbilled (${formatPHP(card.startUnbilled)})</td>
-          <td class="py-2 pr-3 text-right">${formatPHP(openDebt)}</td>
-          <td class="py-2 pr-3 text-right">₱0.00</td>
-          <td class="py-2 text-right font-extrabold">${formatPHP(openDebt)}</td>
-        </tr>` +
-        (rowsHtml || `<tr><td colspan="6" class="py-4 text-center theme-muted">No swipes or payments logged for this card yet.</td></tr>`);
-    }
-
-    function openCardModal(editId = null) {
-      const title = document.getElementById('cardModalTitle');
-      const idInp = document.getElementById('ccEditIdInput');
-      const delBtn = document.getElementById('ccDeleteBtn');
-
-      if (editId) {
-        const cc = appState.creditCards.find(c => c.id === editId);
-        if (!cc) return;
-        title.textContent = 'Edit Credit Card';
-        idInp.value = cc.id;
-        document.getElementById('ccNameInput').value = cc.name;
-        setCurrencyField('ccLimitInput', cc.limit);
-        document.getElementById('ccCutoffInput').value = cc.cutoffDay;
-        document.getElementById('ccDueInput').value = cc.dueDay;
-        setCurrencyField('ccStartDueInput', cc.startStatementDue);
-        setCurrencyField('ccStartUnbilledInput', cc.startUnbilled);
-        delBtn.classList.remove('hidden');
-      } else {
-        title.textContent = 'Add Credit Card';
-        idInp.value = '';
-        document.getElementById('ccNameInput').value = '';
-        setCurrencyField('ccLimitInput', 100000);
-        document.getElementById('ccCutoffInput').value = '15';
-        document.getElementById('ccDueInput').value = '5';
-        setCurrencyField('ccStartDueInput', 0);
-        setCurrencyField('ccStartUnbilledInput', 0);
-        delBtn.classList.add('hidden');
-      }
-      openModal('cardModal');
-    }
-
-    function handleSaveCard(e) {
-      e.preventDefault();
-      const id = document.getElementById('ccEditIdInput').value;
-      const payload = {
-        name: (document.getElementById('ccNameInput').value || '').trim(),
-        limit: parsePHPInput(document.getElementById('ccLimitInput').value),
-        cutoffDay: Number(document.getElementById('ccCutoffInput').value) || 15,
-        dueDay: Number(document.getElementById('ccDueInput').value) || 5,
-        startStatementDue: parsePHPInput(document.getElementById('ccStartDueInput').value),
-        startUnbilled: parsePHPInput(document.getElementById('ccStartUnbilledInput').value)
-      };
-      if (!payload.name) return;
-
-      if (id) {
-        const idx = appState.creditCards.findIndex(c => c.id === id);
-        if (idx !== -1) appState.creditCards[idx] = { ...appState.creditCards[idx], ...payload };
-      } else {
-        appState.creditCards.push({ id: 'cc-' + Date.now(), ...payload });
-      }
-      closeModal('cardModal');
-      saveState();
-      renderAll();
-      showToast(`Saved credit card "${payload.name}".`);
-    }
-
-    function deleteEditingCard() {
-      const id = document.getElementById('ccEditIdInput').value;
-      appState.creditCards = appState.creditCards.filter(c => c.id !== id);
-      closeModal('cardModal');
-      saveState();
-      renderAll();
-      showToast('Credit card deleted.');
-    }
-
-    function renderSinkingFunds() {
-      const grid = document.getElementById('sinkingFundsGrid');
-      if (!grid) return;
-      grid.innerHTML = appState.sinkingFunds.map(sf => {
-        const pct = sf.target > 0 ? Math.min(100, (sf.saved / sf.target) * 100) : 0;
-        return `
-          <div class="theme-surface-alt rounded-2xl p-4">
-            <div class="flex items-start justify-between gap-2">
-              <h3 class="text-sm font-extrabold">${sf.name}</h3>
-              <button type="button" onclick="openSinkingModal('${sf.id}')" class="rounded-lg border theme-border px-2 py-1 text-[11px] font-semibold hover:border-indigo-500">✎ Edit</button>
-            </div>
-            <div class="mt-2 flex justify-between text-xs">
-              <span class="font-bold text-emerald-600">${formatPHP(sf.saved)}</span>
-              <span class="theme-muted">of ${formatPHP(sf.target)} (${pct.toFixed(0)}%)</span>
-            </div>
-            <div class="mt-2 h-2 w-full rounded-full bg-slate-200/70 dark:bg-slate-800">
-              <div class="h-2 rounded-full bg-emerald-600" style="width:${pct}%"></div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function openSinkingModal(editId = null) {
-      const title = document.getElementById('sinkingModalTitle');
-      const idInp = document.getElementById('sfEditIdInput');
-      const delBtn = document.getElementById('sfDeleteBtn');
-
-      if (editId) {
-        const sf = appState.sinkingFunds.find(s => s.id === editId);
-        if (!sf) return;
-        title.textContent = 'Edit Sinking Fund';
-        idInp.value = sf.id;
-        document.getElementById('sfNameInput').value = sf.name;
-        setCurrencyField('sfSavedInput', sf.saved);
-        setCurrencyField('sfTargetInput', sf.target);
-        delBtn.classList.remove('hidden');
-      } else {
-        title.textContent = 'Add Sinking Fund';
-        idInp.value = '';
-        document.getElementById('sfNameInput').value = '';
-        setCurrencyField('sfSavedInput', 0);
-        setCurrencyField('sfTargetInput', 50000);
-        delBtn.classList.add('hidden');
-      }
-      openModal('sinkingModal');
-    }
-
-    function handleSaveSinking(e) {
-      e.preventDefault();
-      const id = document.getElementById('sfEditIdInput').value;
-      const name = (document.getElementById('sfNameInput').value || '').trim();
-      const saved = parsePHPInput(document.getElementById('sfSavedInput').value);
-      const target = parsePHPInput(document.getElementById('sfTargetInput').value) || 1;
-      if (!name) return;
-
-      if (id) {
-        const idx = appState.sinkingFunds.findIndex(s => s.id === id);
-        if (idx !== -1) appState.sinkingFunds[idx] = { ...appState.sinkingFunds[idx], name, saved, target };
-      } else {
-        appState.sinkingFunds.push({ id: 'sf-' + Date.now(), name, saved, target });
-      }
-      closeModal('sinkingModal');
-      saveState();
-      renderAll();
-      showToast(`Saved sinking fund "${name}".`);
-    }
-
-    function deleteEditingSinking() {
-      const id = document.getElementById('sfEditIdInput').value;
-      appState.sinkingFunds = appState.sinkingFunds.filter(s => s.id !== id);
-      closeModal('sinkingModal');
-      saveState();
-      renderAll();
-      showToast('Sinking fund deleted.');
-    }
-
-    /* ==================== EDIT TRANSACTIONS & BUDGET CAPS ==================== */
-    function openEditTransactionModal(txId) {
-      const tx = appState.transactions.find(t => t.id === txId);
-      if (!tx) return;
-      document.getElementById('editTxIdInput').value = tx.id;
-      document.getElementById('editTxDateInput').value = tx.date;
-      document.getElementById('editTxTypeInput').value = tx.type;
-      setCurrencyField('editTxAmountInput', tx.amount);
-      document.getElementById('editTxNoteInput').value = tx.note;
-      syncEditTxForm();
-      document.getElementById('editTxCategoryInput').value = tx.category;
-      document.getElementById('editTxAccountInput').value = tx.accountId;
-      if (tx.targetAccountId) {
-        document.getElementById('editTxTargetInput').value = tx.targetAccountId;
-      }
-      openModal('editTxModal');
-    }
-
-    function syncEditTxForm() {
-      const type = document.getElementById('editTxTypeInput').value;
-      const catSel = document.getElementById('editTxCategoryInput');
-      const accSel = document.getElementById('editTxAccountInput');
-      const targetWrap = document.getElementById('editTxTargetWrap');
-      const targetSel = document.getElementById('editTxTargetInput');
-
-      const expCats = Object.keys(appState.budgetCaps);
-      const incCats = appState.incomeCategories;
-      const allCats = Array.from(new Set([...expCats, ...incCats, 'Credit Card Payment', 'Account Transfer', 'Phase 2 Deployment']));
-      catSel.innerHTML = allCats.map(c => `<option value="${c}">${c}</option>`).join('');
-
-      const accOpts = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
-      const ccOpts = appState.creditCards.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-
-      accSel.innerHTML = type === 'expense_cc' ? ccOpts : accOpts;
-      if (type === 'cc_payment') {
-        targetWrap.classList.remove('hidden');
-        targetSel.innerHTML = ccOpts;
-      } else if (type === 'transfer') {
-        targetWrap.classList.remove('hidden');
-        targetSel.innerHTML = accOpts;
-      } else {
-        targetWrap.classList.add('hidden');
-      }
-    }
-
-    function handleSaveEditedTransaction(e) {
-      e.preventDefault();
-      const id = document.getElementById('editTxIdInput').value;
-      const tx = appState.transactions.find(t => t.id === id);
-      if (!tx) return;
-
-      tx.date = document.getElementById('editTxDateInput').value;
-      tx.type = document.getElementById('editTxTypeInput').value;
-      tx.amount = parsePHPInput(document.getElementById('editTxAmountInput').value);
-      tx.category = document.getElementById('editTxCategoryInput').value;
-      tx.accountId = document.getElementById('editTxAccountInput').value;
-      tx.targetAccountId = (tx.type === 'cc_payment' || tx.type === 'transfer')
-        ? document.getElementById('editTxTargetInput').value
-        : null;
-      tx.note = (document.getElementById('editTxNoteInput').value || '').trim();
-
-      closeModal('editTxModal');
-      saveState();
-      renderAll();
-      showToast('Transaction updated.');
-    }
-
-    function openBudgetCapsModal() {
-      const list = document.getElementById('capsEditorList');
-      if (!list) return;
-      const entries = Object.entries(appState.budgetCaps);
-      list.innerHTML = entries.map(([cat, cap], idx) => `
-        <div class="flex items-center gap-2" data-cap-row="${idx}">
-          <input type="hidden" class="cap-orig-name" value="${cat}" />
-          <input type="text" class="theme-input !py-1.5 !text-xs cap-new-name" value="${cat}" />
-          <input type="text" inputmode="decimal" class="theme-input php-currency-input !w-36 !py-1.5 !text-xs text-right font-bold cap-val" value="${formatCurrencyInputValue((Number(cap) || 0).toFixed(2), true)}" />
-          <button type="button" onclick="this.parentElement.remove()" class="rounded-lg border border-rose-500/40 px-2 py-1.5 text-xs font-bold text-rose-600">✕</button>
-        </div>
-      `).join('');
-      openModal('budgetCapsModal');
-    }
-
-    function addCategoryFromCapsModal() {
-      const name = (document.getElementById('modalNewCatName')?.value || '').trim();
-      const cap = parsePHPInput(document.getElementById('modalNewCatCap')?.value);
-      if (!name) return;
-      const list = document.getElementById('capsEditorList');
-      const div = document.createElement('div');
-      div.className = 'flex items-center gap-2';
-      div.innerHTML = `
-        <input type="hidden" class="cap-orig-name" value="${name}" />
-        <input type="text" class="theme-input !py-1.5 !text-xs cap-new-name" value="${name}" />
-        <input type="text" inputmode="decimal" class="theme-input php-currency-input !w-36 !py-1.5 !text-xs text-right font-bold cap-val" value="${formatCurrencyInputValue(cap.toFixed(2), true)}" />
-        <button type="button" onclick="this.parentElement.remove()" class="rounded-lg border border-rose-500/40 px-2 py-1.5 text-xs font-bold text-rose-600">✕</button>
-      `;
-      list.appendChild(div);
-      document.getElementById('modalNewCatName').value = '';
-      document.getElementById('modalNewCatCap').value = '';
-    }
-
-    function saveBudgetCaps() {
-      const rows = Array.from(document.querySelectorAll('#capsEditorList > div'));
-      const nextCaps = {};
-      rows.forEach(row => {
-        const origName = row.querySelector('.cap-orig-name')?.value || '';
-        const newName = (row.querySelector('.cap-new-name')?.value || '').trim();
-        const val = parsePHPInput(row.querySelector('.cap-val')?.value);
-        if (!newName) return;
-        nextCaps[newName] = val;
-        if (origName && origName !== newName) {
-          appState.transactions.forEach(tx => {
-            if (tx.category === origName) tx.category = newName;
-          });
-        }
-      });
-      appState.budgetCaps = nextCaps;
-      closeModal('budgetCapsModal');
-      saveState();
-      renderAll();
-      showToast('Categories & monthly caps updated.');
-    }
-
-    /* ==================== PHASE 2 INVESTMENTS ==================== */
-    function openDeployModal() {
-      syncQuickEntryForm();
-      document.getElementById('deployModalTitle').textContent = 'Deploy Capital to Investments (P2)';
-      document.getElementById('depEditIdInput').value = '';
-      document.getElementById('depTickerInput').value = '';
-      document.getElementById('depUnitsInput').value = '';
-      document.getElementById('depAmountInput').value = '';
-      document.getElementById('depMarketValInput').value = '';
-      openModal('deployModal');
-    }
-
-    function openDeployForBroker(brokerId) {
-      openDeployModal();
-      const sel = document.getElementById('depAccountInput');
-      if (sel && brokerId) sel.value = brokerId;
-    }
-
-    function openEditDeployModal(id) {
-      const dep = appState.deployedPositions.find(d => d.id === id);
-      if (!dep) return;
-      syncQuickEntryForm();
-      document.getElementById('deployModalTitle').textContent = 'Edit Investment Position (P2)';
-      document.getElementById('depEditIdInput').value = dep.id;
-      document.getElementById('depDateInput').value = dep.date || '2026-12-12';
-      document.getElementById('depMarketInput').value = dep.market || 'PSE Stocks / REITs';
-      document.getElementById('depTickerInput').value = dep.ticker || '';
-      document.getElementById('depUnitsInput').value = dep.units || '';
-      setCurrencyField('depAmountInput', dep.amount || 0);
-      setCurrencyField('depMarketValInput', getPositionMarketValue(dep));
-      document.getElementById('depAccountInput').value = dep.accountId || '';
-      openModal('deployModal');
-    }
-
-    function handleDeployCapital(e) {
-      e.preventDefault();
-      const editId = document.getElementById('depEditIdInput')?.value || '';
-      const date = document.getElementById('depDateInput')?.value || '2026-12-12';
-      const market = document.getElementById('depMarketInput')?.value || 'PSE Stocks / REITs';
-      const ticker = (document.getElementById('depTickerInput')?.value || '').trim().toUpperCase();
-      const units = Number(document.getElementById('depUnitsInput')?.value) || 0;
-      const amount = parsePHPInput(document.getElementById('depAmountInput')?.value);
-      const rawMkt = (document.getElementById('depMarketValInput')?.value || '').trim();
-      const marketValue = rawMkt !== '' ? parsePHPInput(rawMkt) : amount;
-      const accountId = document.getElementById('depAccountInput')?.value || '';
-
-      if (!ticker || amount <= 0) {
-        showToast('Please enter a valid ticker/asset name and deployment amount.');
-        return;
-      }
-
-      if (editId) {
-        const idx = appState.deployedPositions.findIndex(d => d.id === editId);
-        if (idx !== -1) {
-          appState.deployedPositions[idx] = {
-            ...appState.deployedPositions[idx],
-            date,
-            market,
-            ticker,
-            units,
-            amount,
-            marketValue: Number.isFinite(marketValue) ? marketValue : amount,
-            accountId
-          };
-        }
-        closeModal('deployModal');
-        saveState();
-        renderAll();
-        showToast(`Updated position ${ticker}.`);
-        return;
-      }
-
-      const posId = 'pos-' + Date.now();
-      appState.deployedPositions.push({
-        id: posId,
-        date,
-        market,
-        ticker,
-        units,
-        amount,
-        marketValue: Number.isFinite(marketValue) ? marketValue : amount,
-        accountId
-      });
-
-      if (accountId) {
-        appState.transactions.push({
-          id: 'tx-dep-' + Date.now(),
-          date,
-          type: 'investment',
-          amount,
-          category: 'Phase 2 Deployment',
-          accountId,
-          targetAccountId: null,
-          note: `Deployed to ${ticker} (${market})`,
-          linkedPositionId: posId
-        });
-      }
-
-      closeModal('deployModal');
-      saveState();
-      renderAll();
-      showToast(`Deployed ${formatPHP(amount)} into ${ticker}.`);
-    }
-
-    function updatePositionMarketValue(id, val) {
-      const dep = appState.deployedPositions.find(d => d.id === id);
-      if (!dep) return;
-      dep.marketValue = Math.max(0, parsePHPInput(val));
-      saveState();
-      renderAll();
-      showToast(`Updated ${dep.ticker} market value.`);
-    }
-
-    function removeDeployment(id) {
-      appState.deployedPositions = appState.deployedPositions.filter(d => d.id !== id);
-      appState.transactions = appState.transactions.filter(t => t.linkedPositionId !== id);
-      saveState();
-      renderAll();
-      showToast('Investment position removed.');
-    }
-
-    function openSellPositionModal(id) {
-      const dep = appState.deployedPositions.find(d => d.id === id);
-      if (!dep) return;
-      document.getElementById('sellPosIdInput').value = dep.id;
-      document.getElementById('sellDateInput').value = '2026-12-28';
-      setCurrencyField('sellProceedsInput', getPositionMarketValue(dep));
-      const accSel = document.getElementById('sellTargetAccountInput');
-      accSel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
-      if (dep.accountId) accSel.value = dep.accountId;
-
-      document.getElementById('sellPosSummaryBox').innerHTML = `
-        Selling <strong>${dep.ticker}</strong> (${dep.market}) • Cost Basis: <strong>${formatPHP(dep.amount)}</strong>
-      `;
-      openModal('sellPositionModal');
-    }
-
-    function handleSellPosition(e) {
-      e.preventDefault();
-      const id = document.getElementById('sellPosIdInput').value;
-      const dep = appState.deployedPositions.find(d => d.id === id);
-      if (!dep) return;
-
-      const date = document.getElementById('sellDateInput').value;
-      const proceeds = parsePHPInput(document.getElementById('sellProceedsInput').value);
-      const targetAcc = document.getElementById('sellTargetAccountInput').value;
-
-      if (proceeds > 0 && targetAcc) {
-        appState.transactions.push({
-          id: 'tx-sell-' + Date.now(),
-          date,
-          type: 'addition',
-          amount: proceeds,
-          category: 'Realized Gain',
-          accountId: targetAcc,
-          targetAccountId: null,
-          note: `Sold ${dep.ticker} (Cost: ${formatPHP(dep.amount)})`
-        });
-      }
-
-      appState.deployedPositions = appState.deployedPositions.filter(d => d.id !== id);
-      closeModal('sellPositionModal');
-      saveState();
-      renderAll();
-      showToast(`Sold ${dep.ticker} and credited ${formatPHP(proceeds)} to cash.`);
-    }
-
-    function openInvIncomeModal() {
-      syncQuickEntryForm();
-      document.getElementById('invIncAmountInput').value = '';
-      document.getElementById('invIncNoteInput').value = '';
-      openModal('invIncomeModal');
-    }
-
-    function handleSaveInvIncome(e) {
-      e.preventDefault();
-      const date = document.getElementById('invIncDateInput').value;
-      const category = document.getElementById('invIncCatInput').value;
-      const amount = parsePHPInput(document.getElementById('invIncAmountInput').value);
-      const accountId = document.getElementById('invIncAccInput').value;
-      const note = (document.getElementById('invIncNoteInput').value || '').trim();
-      if (amount <= 0 || !accountId) return;
-
-      appState.transactions.push({
-        id: 'tx-div-' + Date.now(),
-        date,
-        type: 'addition',
-        amount,
-        category,
-        accountId,
-        targetAccountId: null,
-        note
-      });
-      closeModal('invIncomeModal');
-      saveState();
-      renderAll();
-      showToast(`Logged ${category} of ${formatPHP(amount)}.`);
-    }
-
-    function renderInvestmentsP2() {
-      const invIncomeTxs = appState.transactions.filter(t =>
-        t.type === 'addition' && ['Dividend / Yield', 'Interest / Yield', 'Realized Gain'].includes(t.category)
-      );
-      const totalInvIncome = invIncomeTxs.reduce((s, t) => s + (Number(t.amount) || 0), 0);
-      const totalDeployedCost = appState.deployedPositions.reduce((s, d) => s + (Number(d.amount) || 0), 0);
-      const totalMarketVal = appState.deployedPositions.reduce((s, d) => s + getPositionMarketValue(d), 0);
-      const totalUnrealizedPnL = totalMarketVal - totalDeployedCost;
-
-      const dryPowderAccounts = appState.accounts.filter(a => isInvestmentFundAccount(a));
-      const totalDryPowder = dryPowderAccounts.reduce((s, a) => s + computeAccountBalanceAt(a.id, '2027-12-31'), 0);
-
-      const kpiCost = document.getElementById('p2TotalDeployed');
-      const kpiVal = document.getElementById('p2TotalMarketVal');
-      const kpiPnl = document.getElementById('p2UnrealizedPnL');
-      const kpiPowder = document.getElementById('p2DryPowder');
-      const kpiYield = document.getElementById('p2TotalYield');
-
-      if (kpiCost) kpiCost.textContent = formatPHP(totalDeployedCost);
-      if (kpiVal) kpiVal.textContent = formatPHP(totalMarketVal);
-      if (kpiPnl) {
-        kpiPnl.textContent = formatPHP(totalUnrealizedPnL, true);
-        kpiPnl.className = `mt-1 text-base font-extrabold ${totalUnrealizedPnL >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
-      }
-      if (kpiPowder) kpiPowder.textContent = formatPHP(totalDryPowder);
-      if (kpiYield) kpiYield.textContent = formatPHP(totalInvIncome);
-
-      const brokerGrid = document.getElementById('brokerageCardsGrid');
-      if (brokerGrid) {
-        const brokers = dryPowderAccounts.length ? dryPowderAccounts : appState.accounts.slice(0, 2);
-        brokerGrid.innerHTML = brokers.map(b => {
-          const openDec9 = Number(b.startDec9_2026) || 0;
-          const buyingPower = computeAccountBalanceAt(b.id, '2027-12-31');
-          const posForBroker = appState.deployedPositions.filter(d => d.accountId === b.id);
-          const brokerCost = posForBroker.reduce((s, d) => s + (Number(d.amount) || 0), 0);
-          const brokerMkt = posForBroker.reduce((s, d) => s + getPositionMarketValue(d), 0);
-          const brokerPnl = brokerMkt - brokerCost;
-          const totalBrokerEquity = buyingPower + brokerMkt;
-
-          return `
-            <div class="theme-surface-alt rounded-2xl p-4">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <span class="rounded-full bg-indigo-600/10 px-2 py-0.5 text-[10px] font-bold text-indigo-600">PSE Brokerage Investment Fund</span>
-                  <div class="mt-1 text-sm font-extrabold">${b.name}</div>
-                  <div class="text-[11px] theme-muted">${posForBroker.length} active holding${posForBroker.length === 1 ? '' : 's'}</div>
-                </div>
-                <button type="button" onclick="openDeployForBroker('${b.id}')" class="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-500">
-                  + Buy / Deploy
-                </button>
-              </div>
-              <div class="mt-3 space-y-1 text-xs">
-                <div class="flex justify-between"><span class="theme-muted">Dec 9 Starting Cash:</span><span class="font-semibold">${formatPHP(openDec9)}</span></div>
-                <div class="flex justify-between"><span class="theme-muted">Uninvested Buying Power:</span><span class="font-bold text-sky-600">${formatPHP(buyingPower)}</span></div>
-                <div class="flex justify-between"><span class="theme-muted">Invested Market Value:</span><span class="font-semibold">${formatPHP(brokerMkt)}</span></div>
-                <div class="flex justify-between"><span class="theme-muted">Unrealized P&amp;L:</span><span class="font-bold ${brokerPnl >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${formatPHP(brokerPnl, true)}</span></div>
-                <div class="flex justify-between border-t theme-border pt-1">
-                  <span class="font-bold">Total Account Value:</span>
-                  <span class="font-extrabold">${formatPHP(totalBrokerEquity)}</span>
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('');
-      }
-
-      const tbody = document.getElementById('deployedPositionsBody');
-      if (tbody) {
-        if (!appState.deployedPositions.length) {
-          tbody.innerHTML = `<tr><td colspan="8" class="py-4 text-center theme-muted">No active capital deployments logged yet. Click "+ Deploy Capital" to add one.</td></tr>`;
-        } else {
-          tbody.innerHTML = appState.deployedPositions.map(dep => {
-            const cost = Number(dep.amount) || 0;
-            const mktVal = getPositionMarketValue(dep);
-            const pnl = mktVal - cost;
-            const pnlPct = cost > 0 ? ((pnl / cost) * 100).toFixed(1) : '0.0';
-            const units = Number(dep.units) || 0;
-            const avgCost = units > 0 ? cost / units : 0;
-            const unitsSub = units > 0
-              ? `${units.toLocaleString()} units @ ${formatPHP(avgCost)}`
-              : dep.market;
-
-            return `
-              <tr>
-                <td class="py-2.5 pr-3 whitespace-nowrap">${dep.date}</td>
-                <td class="py-2.5 pr-3">
-                  <div class="font-bold">${dep.ticker}</div>
-                  <div class="text-[10px] theme-muted">${dep.market}</div>
-                </td>
-                <td class="py-2.5 pr-3 theme-muted">${unitsSub}</td>
-                <td class="py-2.5 pr-3 theme-muted">${getEntityName(dep.accountId)}</td>
-                <td class="py-2.5 pr-3 text-right font-semibold">${formatPHP(cost)}</td>
-                <td class="py-2.5 pr-3 text-right">
-                  <input type="text" inputmode="decimal" value="${formatCurrencyInputValue(mktVal.toFixed(2), true)}"
-                    onchange="updatePositionMarketValue('${dep.id}', this.value)"
-                    class="theme-input php-currency-input !w-32 !py-1 !text-xs text-right font-bold" />
-                </td>
-                <td class="py-2.5 pr-3 text-right font-bold ${pnl >= 0 ? 'text-emerald-600' : 'text-rose-600'}">
-                  <div>${formatPHP(pnl, true)}</div>
-                  <div class="text-[10px]">${appState.hideBalances ? '••%' : (pnl >= 0 ? '+' : '') + pnlPct + '%'}</div>
-                </td>
-                <td class="py-2.5 text-right whitespace-nowrap space-x-1.5">
-                  <button type="button" onclick="openEditDeployModal('${dep.id}')" class="text-xs font-semibold text-indigo-600 hover:underline">Edit</button>
-                  <button type="button" onclick="openSellPositionModal('${dep.id}')" class="text-xs font-semibold text-emerald-600 hover:underline">Sell</button>
-                  <button type="button" onclick="removeDeployment('${dep.id}')" class="text-xs font-semibold text-rose-600 hover:underline">Delete</button>
-                </td>
-              </tr>
-            `;
-          }).join('');
-        }
-      }
-
-      const incBody = document.getElementById('invIncomeLogBody');
-      if (incBody) {
-        const sortedInv = [...invIncomeTxs].sort((a, b) => b.date.localeCompare(a.date));
-        if (!sortedInv.length) {
-          incBody.innerHTML = `<tr><td colspan="5" class="py-4 text-center theme-muted">No dividends, interest, or realized gains recorded yet.</td></tr>`;
-        } else {
-          incBody.innerHTML = sortedInv.map(tx => `
-            <tr>
-              <td class="py-2 pr-3 whitespace-nowrap">${tx.date}</td>
-              <td class="py-2 pr-3"><span class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-700">${tx.category}</span></td>
-              <td class="py-2 pr-3 font-semibold">${tx.note}</td>
-              <td class="py-2 pr-3 theme-muted">${getEntityName(tx.accountId)}</td>
-              <td class="py-2 text-right font-bold text-emerald-600">${formatPHP(tx.amount, true)}</td>
-            </tr>
-          `).join('');
+          activityEl.textContent = `Account: ${ONEDRIVE_ACCOUNT_EMAIL} • Saved locally${stamp ? ` • ${stamp}` : ''}`;
         }
       }
     }
@@ -3732,51 +2329,78 @@
     function updateOneDriveUI() {
       const statusEl = document.getElementById('oneDriveStatusText');
       const unlinkBtn = document.getElementById('unlinkOneDriveBtn');
+      const odPill = document.getElementById('topOneDriveStatusPill');
+      const odDot = document.getElementById('topOneDriveDot');
+      const odLabel = document.getElementById('topOneDriveStatusLabel');
+
       if (statusEl) {
         statusEl.textContent = oneDriveFileHandle
-          ? `Auto-saving to: ${oneDriveFileHandle.name}`
-          : 'Not linked';
+          ? `Linked & auto-saving to: ${oneDriveFileHandle.name} (${ONEDRIVE_ACCOUNT_EMAIL})`
+          : `Ready to link: ${ONEDRIVE_DEFAULT_FILENAME} (${ONEDRIVE_ACCOUNT_EMAIL})`;
       }
       if (unlinkBtn) {
         unlinkBtn.classList.toggle('hidden', !oneDriveFileHandle);
       }
+      if (odPill && odDot && odLabel) {
+        if (oneDriveFileHandle) {
+          odPill.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300';
+          odDot.className = 'h-2 w-2 rounded-full bg-emerald-500 animate-pulse';
+          odLabel.textContent = `OneDrive (${ONEDRIVE_ACCOUNT_EMAIL}): Linked & Auto-Saving`;
+        } else {
+          odPill.className = 'inline-flex items-center gap-1.5 rounded-full border border-sky-400/50 bg-sky-500/10 px-2.5 py-0.5 font-bold text-sky-800 dark:text-sky-300';
+          odDot.className = 'h-2 w-2 rounded-full bg-sky-500';
+          odLabel.textContent = `OneDrive (${ONEDRIVE_ACCOUNT_EMAIL}): Ready to Link`;
+        }
+      }
+      updateCloudSyncUI();
     }
 
-    async function writeToLinkedOneDriveFile(silent = true) {
-      if (!oneDriveFileHandle) return;
+    function openOneDrivePortal() {
+      try {
+        window.open('https://onedrive.live.com/', '_blank', 'noopener,noreferrer');
+      } catch (e) {
+        window.location.href = 'https://onedrive.live.com/';
+      }
+    }
+
+    async function writeStateToOneDriveHandle() {
+      if (!oneDriveFileHandle || typeof oneDriveFileHandle.createWritable !== 'function') return;
       try {
         const writable = await oneDriveFileHandle.createWritable();
         await writable.write(JSON.stringify(appState, null, 2));
         await writable.close();
-        if (!silent) showToast(`Synced JSON directly to ${oneDriveFileHandle.name}.`);
+        updateOneDriveUI();
+        showToast(`Synced JSON directly to ${oneDriveFileHandle.name} (${ONEDRIVE_ACCOUNT_EMAIL}).`);
       } catch (err) {
-        console.warn('OneDrive file write error:', err);
-        if (!silent) showToast('Could not write to OneDrive file. Re-link the file if permissions expired.');
+        console.warn('OneDrive write skipped or permission needed:', err);
       }
     }
 
     function scheduleOneDriveWrite() {
       if (!oneDriveFileHandle) return;
       clearTimeout(oneDriveWriteTimer);
-      oneDriveWriteTimer = setTimeout(() => writeToLinkedOneDriveFile(true), 600);
+      oneDriveWriteTimer = setTimeout(() => {
+        writeStateToOneDriveHandle();
+      }, 300);
     }
 
     async function linkOneDriveJsonFile() {
-      if (typeof window.showSaveFilePicker !== 'function') {
-        showToast('Direct folder linking requires Chrome or Edge on desktop. Use "Download .JSON Backup" on mobile.');
-        downloadJSONBackup();
-        return;
-      }
       try {
-        oneDriveFileHandle = await window.showSaveFilePicker({
-          suggestedName: 'budget_management_2026_2027_live.json',
-          types: [{
-            description: 'JSON Backup File',
-            accept: { 'application/json': ['.json'] }
-          }]
-        });
-        updateOneDriveUI();
-        await writeToLinkedOneDriveFile(false);
+        if (typeof window.showSaveFilePicker === 'function') {
+          const handle = await window.showSaveFilePicker({
+            suggestedName: ONEDRIVE_DEFAULT_FILENAME,
+            types: [{
+              description: 'JSON Backup File',
+              accept: { 'application/json': ['.json'] }
+            }]
+          });
+          oneDriveFileHandle = handle;
+          updateOneDriveUI();
+          await writeStateToOneDriveHandle();
+        } else {
+          downloadJSONBackup();
+          showToast(`Downloaded ${ONEDRIVE_DEFAULT_FILENAME} — save/move it into your OneDrive (${ONEDRIVE_ACCOUNT_EMAIL}) folder.`);
+        }
       } catch (err) {
         if (err && err.name !== 'AbortError') {
           showToast('Could not link OneDrive file.');
@@ -3785,35 +2409,30 @@
     }
 
     async function loadFromOneDriveJsonFile() {
-      if (typeof window.showOpenFilePicker !== 'function') {
-        showToast('Use "Restore from .JSON" to pick your file from OneDrive.');
-        return;
-      }
       try {
-        const [handle] = await window.showOpenFilePicker({
-          types: [{
-            description: 'JSON Backup File',
-            accept: { 'application/json': ['.json'] }
-          }],
-          multiple: false
-        });
-        if (!handle) return;
-        const file = await handle.getFile();
-        const text = await file.text();
-        const parsed = JSON.parse(text);
-        if (!parsed || !Array.isArray(parsed.accounts)) {
-          showToast('Invalid Budget Management JSON file.');
-          return;
+        if (typeof window.showOpenFilePicker === 'function') {
+          const [handle] = await window.showOpenFilePicker({
+            types: [{
+              description: 'JSON Backup File',
+              accept: { 'application/json': ['.json'] }
+            }],
+            multiple: false
+          });
+          oneDriveFileHandle = handle;
+          const file = await handle.getFile();
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          appState = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...parsed };
+          saveState(false);
+          updateOneDriveUI();
+          renderAll();
+          showToast(`Loaded & linked ${handle.name} for ${ONEDRIVE_ACCOUNT_EMAIL}.`);
+        } else {
+          showToast('Use "Restore from .JSON" below to pick your OneDrive JSON file.');
         }
-        oneDriveFileHandle = handle;
-        appState = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...parsed };
-        saveState();
-        renderAll();
-        updateOneDriveUI();
-        showToast(`Loaded & linked ${handle.name} from OneDrive.`);
       } catch (err) {
         if (err && err.name !== 'AbortError') {
-          showToast('Could not open JSON file from OneDrive.');
+          showToast('Invalid or unreadable JSON file.');
         }
       }
     }
@@ -3821,7 +2440,123 @@
     function unlinkOneDriveJsonFile() {
       oneDriveFileHandle = null;
       updateOneDriveUI();
-      showToast('Unlinked OneDrive live file.');
+      showToast('Unlinked OneDrive live file handle.');
+    }
+
+    function scheduleCloudPush() {
+      const cfg = getCloudConfig();
+      if (!cfg.dbUrl || !cfg.syncKey) return;
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = setTimeout(() => {
+        pushToCloud(true);
+      }, 500);
+    }
+
+    async function pushToCloud(silent = false) {
+      const cfg = getCloudConfig();
+      const url = normalizeFirebaseUrl(cfg.dbUrl, cfg.syncKey);
+      if (!url) {
+        if (!silent) showToast('Enter a valid Firebase Database URL and Sync Room Key first.');
+        return;
+      }
+      try {
+        const res = await fetch(url, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(appState)
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        updateCloudSyncUI();
+        if (!silent) showToast('Pushed latest data to Firebase Cloud.');
+      } catch (err) {
+        console.warn('Cloud push error:', err);
+        if (!silent) showToast('Could not push to Firebase Cloud. Check URL & database rules.');
+      }
+    }
+
+    async function syncFromCloud(silent = false) {
+      const cfg = getCloudConfig();
+      const url = normalizeFirebaseUrl(cfg.dbUrl, cfg.syncKey);
+      if (!url) {
+        if (!silent) showToast('Enter a valid Firebase Database URL and Sync Room Key first.');
+        return;
+      }
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const remote = await res.json();
+        if (remote && typeof remote === 'object') {
+          const remoteTs = Number(remote.updatedAt) || 0;
+          const localTs = Number(appState.updatedAt) || 0;
+          if (remoteTs > localTs) {
+            appState = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...remote };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            renderAll();
+            if (!silent) showToast('Synced latest state from Firebase Cloud.');
+          } else if (localTs > remoteTs) {
+            await pushToCloud(true);
+            if (!silent) showToast('Uploaded local changes to Firebase Cloud.');
+          } else {
+            updateCloudSyncUI();
+            if (!silent) showToast('Already up to date with Firebase Cloud.');
+          }
+        } else {
+          await pushToCloud(true);
+          if (!silent) showToast('Initialized cloud room with your current data.');
+        }
+      } catch (err) {
+        console.warn('Cloud sync error:', err);
+        if (!silent) showToast('Unable to reach Firebase Cloud right now.');
+      }
+    }
+
+    async function connectAndSyncCloud() {
+      const dbUrl = (document.getElementById('fbDbUrlInput')?.value || '').trim();
+      const syncKey = (document.getElementById('fbSyncKeyInput')?.value || '').trim();
+      if (!dbUrl || !syncKey) {
+        showToast('Please enter both Firebase Database URL and Private Sync Room Key.');
+        return;
+      }
+      setCloudConfig({ dbUrl, syncKey });
+      await syncFromCloud(false);
+    }
+
+    function disconnectCloudSync() {
+      clearInterval(cloudPollTimer);
+      cloudPollTimer = null;
+      localStorage.removeItem(CLOUD_CFG_KEY);
+      const urlInp = document.getElementById('fbDbUrlInput');
+      const keyInp = document.getElementById('fbSyncKeyInput');
+      if (urlInp) urlInp.value = '';
+      if (keyInp) keyInp.value = '';
+      updateCloudSyncUI();
+      showToast('Disconnected Firebase Cloud Sync.');
+    }
+
+    function startCloudAutoSyncLoop() {
+      clearInterval(cloudPollTimer);
+      const cfg = getCloudConfig();
+      if (!cfg.dbUrl || !cfg.syncKey) return;
+      cloudPollTimer = setInterval(() => {
+        if (!document.hidden) {
+          syncFromCloud(true);
+        }
+      }, 15000);
+    }
+
+    function openBackupModal() {
+      const cfg = getCloudConfig();
+      const urlInp = document.getElementById('fbDbUrlInput');
+      const keyInp = document.getElementById('fbSyncKeyInput');
+      if (urlInp) urlInp.value = cfg.dbUrl || '';
+      if (keyInp) keyInp.value = cfg.syncKey || '';
+      updateCloudSyncUI();
+      updateOneDriveUI();
+      document.getElementById('backupModal')?.classList.add('open');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id)?.classList.remove('open');
     }
 
     function downloadJSONBackup() {
@@ -3829,30 +2564,31 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `budget_management_2026_2027_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = ONEDRIVE_DEFAULT_FILENAME;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast('Downloaded JSON backup.');
+      showToast(`Downloaded ${ONEDRIVE_DEFAULT_FILENAME}.`);
     }
 
     function importJSONBackup(event) {
-      const file = event.target.files?.[0];
+      const file = event.target.files && event.target.files[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = (e) => {
         try {
-          const parsed = JSON.parse(reader.result);
-          if (!parsed || !Array.isArray(parsed.accounts)) throw new Error('Invalid backup file');
+          const parsed = JSON.parse(String(e.target.result || '{}'));
           appState = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...parsed };
           saveState();
           renderAll();
-          closeModal('backupModal');
-          showToast('Restored workspace from JSON backup.');
-        } catch {
-          showToast('Invalid JSON backup file.');
+          showToast('Restored backup from .JSON file.');
+        } catch (err) {
+          showToast('Invalid .JSON backup file.');
         }
       };
       reader.readAsText(file);
+      event.target.value = '';
     }
 
     function resetDemoData() {
@@ -3860,52 +2596,1176 @@
       saveState();
       renderAll();
       closeModal('backupModal');
-      showToast('Workspace reset to default 2026–2027 plan.');
+      showToast('Reset to default 2026–2027 data.');
     }
 
     function exportCSV() {
-      const headers = ['Date', 'Type', 'Category', 'Account_or_Card', 'Target_Account_or_Card', 'Amount_PHP', 'Description'];
-      const rows = [...appState.transactions]
-        .sort((a, b) => a.date.localeCompare(b.date))
-        .map(tx => [
+      const headers = ['Date', 'Type', 'Description', 'Category', 'Account / Card', 'Target', 'Amount (PHP)'];
+      const lines = [headers.join(',')];
+      appState.transactions.forEach(tx => {
+        const row = [
           tx.date,
           tx.type,
-          `"${(tx.category || '').replace(/"/g, '""')}"`,
+          `"${String(tx.note || '').replace(/"/g, '""')}"`,
+          `"${String(tx.category || '').replace(/"/g, '""')}"`,
           `"${getEntityName(tx.accountId).replace(/"/g, '""')}"`,
-          `"${(tx.targetAccountId ? getEntityName(tx.targetAccountId) : '').replace(/"/g, '""')}"`,
-          tx.amount,
-          `"${(tx.note || '').replace(/"/g, '""')}"`
-        ].join(','));
-
-      const csv = [headers.join(','), ...rows].join('\n');
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          `"${tx.targetAccountId ? getEntityName(tx.targetAccountId).replace(/"/g, '""') : ''}"`,
+          Number(tx.amount) || 0
+        ];
+        lines.push(row.join(','));
+      });
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `budget_management_ledger_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `budget_management_2026_2027_${appState.selectedPeriod || 'export'}.csv`;
+      document.body.appendChild(a);
       a.click();
+      document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast('Exported CSV ledger report.');
+      showToast('Exported CSV ledger.');
+    }
+
+    /* ==================== BALANCE & LEDGER COMPUTATIONS ==================== */
+    function getEntityName(id) {
+      if (!id) return '—';
+      const acc = appState.accounts.find(a => a.id === id);
+      if (acc) return acc.name;
+      const cc = appState.creditCards.find(c => c.id === id);
+      if (cc) return cc.name;
+      const sf = appState.sinkingFunds.find(s => s.id === id);
+      if (sf) return sf.name;
+      return id;
+    }
+
+    function formatTypeBadge(type) {
+      const map = {
+        addition: '<span class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Addition</span>',
+        expense_cash: '<span class="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-700">Cash Spend</span>',
+        expense_cc: '<span class="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700">Card Swipe</span>',
+        cc_payment: '<span class="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-700">Card Pay</span>',
+        transfer: '<span class="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-700">Transfer</span>',
+        investment: '<span class="rounded-full bg-purple-500/15 px-2 py-0.5 text-[10px] font-bold text-purple-700">Invest (P2)</span>'
+      };
+      return map[type] || `<span class="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] font-bold">${type}</span>`;
+    }
+
+    function computeAccountBalanceAt(accountId, upToDateStr) {
+      const acc = appState.accounts.find(a => a.id === accountId);
+      if (!acc) return 0;
+      let bal = Number(acc.startDec9_2026) || 0;
+      if (!upToDateStr) return bal;
+      appState.transactions.forEach(tx => {
+        if (!tx.date || tx.date > upToDateStr) return;
+        const amt = Number(tx.amount) || 0;
+        if (tx.type === 'addition' && tx.accountId === accountId) {
+          bal += amt;
+        } else if ((tx.type === 'expense_cash' || tx.type === 'cc_payment' || tx.type === 'investment') && tx.accountId === accountId) {
+          bal -= amt;
+        } else if (tx.type === 'transfer') {
+          if (tx.accountId === accountId) bal -= amt;
+          if (tx.targetAccountId === accountId) bal += amt;
+        }
+      });
+      return bal;
+    }
+
+    function computeTotalCashAt(upToDateStr) {
+      return appState.accounts.reduce((sum, acc) => sum + computeAccountBalanceAt(acc.id, upToDateStr), 0);
+    }
+
+    function computeCardBalanceAt(cardId, upToDateStr) {
+      const cc = appState.creditCards.find(c => c.id === cardId);
+      if (!cc) return 0;
+      let debt = (Number(cc.startStatementDue) || 0) + (Number(cc.startUnbilled) || 0);
+      if (!upToDateStr) return Math.max(0, debt);
+      appState.transactions.forEach(tx => {
+        if (!tx.date || tx.date > upToDateStr) return;
+        const amt = Number(tx.amount) || 0;
+        if (tx.type === 'expense_cc' && tx.accountId === cardId) {
+          debt += amt;
+        } else if (tx.type === 'cc_payment' && tx.targetAccountId === cardId) {
+          debt -= amt;
+        }
+      });
+      return Math.max(0, debt);
+    }
+
+    function getPositionMarketValue(pos) {
+      const mv = Number(pos.marketValue);
+      if (Number.isFinite(mv) && mv > 0) return mv;
+      return Number(pos.amount) || 0;
+    }
+
+    /* ==================== NAVIGATION & PERIOD SELECTOR ==================== */
+    function populatePeriodSelect() {
+      const sel = document.getElementById('periodSelect');
+      if (!sel) return;
+      const periods = ['2026-12'];
+      for (let m = 1; m <= 12; m++) {
+        periods.push(`2027-${String(m).padStart(2, '0')}`);
+      }
+      sel.innerHTML = periods.map(p => `<option value="${p}">${formatMonthName(p)}</option>`).join('');
+      sel.value = periods.includes(appState.selectedPeriod) ? appState.selectedPeriod : '2026-12';
+      appState.selectedPeriod = sel.value;
+    }
+
+    function changeSelectedPeriod(ym) {
+      appState.selectedPeriod = ym;
+      saveState();
+      renderAll();
+    }
+
+    function enterWorkspace(tabName = 'dashboard', periodYm = null) {
+      if (periodYm) appState.selectedPeriod = periodYm;
+      document.getElementById('portalView')?.classList.add('hidden');
+      document.getElementById('workspaceView')?.classList.remove('hidden');
+      populatePeriodSelect();
+      switchTab(tabName);
+      saveState();
+    }
+
+    function showPortalView() {
+      document.getElementById('workspaceView')?.classList.add('hidden');
+      document.getElementById('portalView')?.classList.remove('hidden');
+    }
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-panel').forEach(el => el.classList.add('hidden'));
+      const activePanel = document.getElementById(`tab-${tabName}`);
+      if (activePanel) activePanel.classList.remove('hidden');
+
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        const isMatch = btn.getAttribute('data-tab') === tabName;
+        if (btn.classList.contains('nav-btn')) {
+          btn.classList.toggle('active', isMatch);
+        } else if (btn.classList.contains('pill-tab')) {
+          btn.classList.toggle('active', isMatch);
+        }
+      });
+
+      if (tabName === 'calculators') {
+        renderStdCalc();
+        updateInvFeeCalc();
+      } else if (tabName === 'schedule') {
+        renderSchedule();
+      } else if (tabName === 'summary') {
+        renderSummaryAnalytics();
+      } else if (tabName === 'ledger') {
+        renderFullLedger();
+      } else if (tabName === 'investments') {
+        renderInvestmentsTab();
+      } else if (tabName === 'cards') {
+        renderCardsAndSinking();
+      } else if (tabName === 'accounts') {
+        renderAccountsTab();
+      }
+    }
+
+    /* ==================== DASHBOARD, ACCOUNTS, CARDS & INVESTMENTS RENDERING ==================== */
+    function syncQuickEntryForm() {
+      const type = document.getElementById('qeType')?.value || 'expense_cash';
+      const catSel = document.getElementById('qeCategory');
+      const accSel = document.getElementById('qeAccount');
+      const targetWrap = document.getElementById('qeTargetAccountWrap');
+      const targetSel = document.getElementById('qeTargetAccount');
+      const accLabel = document.getElementById('qeAccountLabel');
+      const targetLabel = document.getElementById('qeTargetAccountLabel');
+
+      if (!catSel || !accSel) return;
+      const prevCat = catSel.value;
+
+      if (type === 'addition') {
+        catSel.innerHTML = appState.incomeCategories.map(c => `<option value="${c}">${c}</option>`).join('');
+      } else if (type === 'cc_payment') {
+        catSel.innerHTML = `<option value="Credit Card Payment">Credit Card Payment</option>`;
+      } else if (type === 'transfer') {
+        catSel.innerHTML = `<option value="Account Transfer">Account Transfer</option>`;
+      } else {
+        const expenseCats = Object.keys(appState.budgetCaps);
+        catSel.innerHTML = expenseCats.map(c => `<option value="${c}">${c}</option>`).join('');
+      }
+      if ([...catSel.options].some(o => o.value === prevCat)) catSel.value = prevCat;
+
+      if (type === 'expense_cc') {
+        if (accLabel) accLabel.textContent = 'Credit Card Swiped';
+        accSel.innerHTML = appState.creditCards.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        targetWrap?.classList.add('hidden');
+      } else if (type === 'cc_payment') {
+        if (accLabel) accLabel.textContent = 'Pay From Cash Account';
+        accSel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+        targetWrap?.classList.remove('hidden');
+        if (targetLabel) targetLabel.textContent = 'Credit Card Paid';
+        if (targetSel) targetSel.innerHTML = appState.creditCards.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      } else if (type === 'transfer') {
+        if (accLabel) accLabel.textContent = 'From Account';
+        accSel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+        targetWrap?.classList.remove('hidden');
+        if (targetLabel) targetLabel.textContent = 'To Account';
+        if (targetSel) targetSel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+      } else {
+        if (accLabel) accLabel.textContent = type === 'addition' ? 'Destination Cash Account' : 'Source Cash Account';
+        accSel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+        targetWrap?.classList.add('hidden');
+      }
+    }
+
+    function toggleQuickNewCategoryBox(show) {
+      document.getElementById('qeNewCategoryBox')?.classList.toggle('hidden', !show);
+    }
+
+    function saveQuickNewCategory() {
+      const name = (document.getElementById('qeNewCatName')?.value || '').trim();
+      const cap = Math.max(0, parsePHPInput(document.getElementById('qeNewCatCap')?.value));
+      if (!name) {
+        showToast('Enter a category name first.');
+        return;
+      }
+      appState.budgetCaps[name] = cap;
+      saveState();
+      syncQuickEntryForm();
+      const catSel = document.getElementById('qeCategory');
+      if (catSel) catSel.value = name;
+      document.getElementById('qeNewCatName').value = '';
+      document.getElementById('qeNewCatCap').value = '';
+      toggleQuickNewCategoryBox(false);
+      renderBudgetProgress();
+      showToast(`Added category "${name}".`);
+    }
+
+    function handleQuickEntrySubmit(event) {
+      event.preventDefault();
+      const date = document.getElementById('qeDate')?.value || '2026-12-09';
+      const type = document.getElementById('qeType')?.value || 'expense_cash';
+      const amount = parsePHPInput(document.getElementById('qeAmount')?.value);
+      const category = document.getElementById('qeCategory')?.value || 'General';
+      const accountId = document.getElementById('qeAccount')?.value || '';
+      const targetAccountId = (type === 'cc_payment' || type === 'transfer')
+        ? (document.getElementById('qeTargetAccount')?.value || null)
+        : null;
+      const note = (document.getElementById('qeNote')?.value || '').trim();
+
+      if (amount <= 0) {
+        showToast('Enter an amount greater than ₱0.00.');
+        return;
+      }
+      if (type === 'transfer' && accountId === targetAccountId) {
+        showToast('Choose two different accounts for a transfer.');
+        return;
+      }
+
+      appState.transactions.push({
+        id: `tx-${Date.now()}`,
+        date,
+        type,
+        amount,
+        category,
+        accountId,
+        targetAccountId,
+        note
+      });
+
+      saveState();
+      document.getElementById('qeAmount').value = '';
+      document.getElementById('qeNote').value = '';
+      renderAll();
+      showToast('Transaction recorded.');
+    }
+
+    function renderBudgetProgress() {
+      const box = document.getElementById('budgetProgressList');
+      if (!box) return;
+      const bounds = getPeriodBounds(appState.selectedPeriod);
+      const spendMap = {};
+      appState.transactions.forEach(tx => {
+        if (tx.date >= bounds.start && tx.date <= bounds.end && (tx.type === 'expense_cash' || tx.type === 'expense_cc')) {
+          spendMap[tx.category] = (spendMap[tx.category] || 0) + (Number(tx.amount) || 0);
+        }
+      });
+
+      const entries = Object.entries(appState.budgetCaps);
+      if (!entries.length) {
+        box.innerHTML = `<p class="text-xs theme-muted">No budget caps set yet.</p>`;
+        return;
+      }
+
+      box.innerHTML = entries.map(([cat, cap]) => {
+        const spent = spendMap[cat] || 0;
+        const pct = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
+        const over = cap > 0 && spent > cap;
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between text-xs">
+              <span class="font-semibold">${cat}</span>
+              <span class="font-bold ${over ? 'text-rose-600' : ''}">${formatPHP(spent)} <span class="theme-muted font-normal">/ ${formatPHP(cap)}</span></span>
+            </div>
+            <div class="h-2 w-full rounded-full bg-slate-200/80 dark:bg-slate-800">
+              <div class="h-2 rounded-full ${over ? 'bg-rose-600' : 'bg-indigo-600'}" style="width:${pct.toFixed(1)}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderDashboard() {
+      const bounds = getPeriodBounds(appState.selectedPeriod);
+      const openCash = computeTotalCashAt(bounds.prevEnd);
+      const endCash = computeTotalCashAt(bounds.end);
+
+      let inflows = 0;
+      let outflows = 0;
+      appState.transactions.forEach(tx => {
+        if (tx.date >= bounds.start && tx.date <= bounds.end) {
+          const amt = Number(tx.amount) || 0;
+          if (tx.type === 'addition') inflows += amt;
+          else if (tx.type === 'expense_cash' || tx.type === 'cc_payment' || tx.type === 'investment') outflows += amt;
+        }
+      });
+
+      const ccDebt = appState.creditCards.reduce((s, c) => s + computeCardBalanceAt(c.id, bounds.end), 0);
+      const invMkt = appState.deployedPositions.reduce((s, p) => s + getPositionMarketValue(p), 0);
+      const netWorth = endCash + invMkt - ccDebt;
+
+      const elOpen = document.getElementById('kpiOpeningCash');
+      const elIn = document.getElementById('kpiInflows');
+      const elOut = document.getElementById('kpiOutflows');
+      const elEnd = document.getElementById('kpiEndingCash');
+      const elNw = document.getElementById('kpiNetWorthSub');
+      if (elOpen) elOpen.textContent = formatPHP(openCash);
+      if (elIn) elIn.textContent = formatPHP(inflows, true);
+      if (elOut) elOut.textContent = formatPHP(-outflows, true);
+      if (elEnd) elEnd.textContent = formatPHP(endCash);
+      if (elNw) elNw.textContent = `Net Worth: ${formatPHP(netWorth)}`;
+
+      const alertsEl = document.getElementById('alertsContainer');
+      if (alertsEl) {
+        const alerts = [];
+        if (endCash < 0) {
+          alerts.push(`<div class="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-xs font-semibold text-rose-700">⚠️ Projected cash balance in ${formatMonthName(appState.selectedPeriod)} is negative (${formatPHP(endCash)}).</div>`);
+        }
+        if (ccDebt > 0) {
+          alerts.push(`<div class="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-800">💳 Active credit card balance across cards: ${formatPHP(ccDebt)}.</div>`);
+        }
+        alertsEl.innerHTML = alerts.join('');
+      }
+
+      renderBudgetProgress();
+
+      const recentBody = document.getElementById('recentTxBody');
+      if (recentBody) {
+        const recent = appState.transactions
+          .filter(tx => tx.date >= bounds.start && tx.date <= bounds.end)
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .slice(0, 8);
+        if (!recent.length) {
+          recentBody.innerHTML = `<tr><td colspan="7" class="py-4 text-center theme-muted">No transactions recorded for ${formatMonthName(appState.selectedPeriod)} yet.</td></tr>`;
+        } else {
+          recentBody.innerHTML = recent.map(tx => {
+            const sign = tx.type === 'addition' ? 1 : -1;
+            const accName = tx.targetAccountId
+              ? `${getEntityName(tx.accountId)} → ${getEntityName(tx.targetAccountId)}`
+              : getEntityName(tx.accountId);
+            return `
+              <tr>
+                <td class="py-2.5 pr-3 whitespace-nowrap">${tx.date}</td>
+                <td class="py-2.5 pr-3 whitespace-nowrap">${formatTypeBadge(tx.type)}</td>
+                <td class="py-2.5 pr-3 font-semibold">${tx.note}</td>
+                <td class="py-2.5 pr-3 theme-muted">${tx.category}</td>
+                <td class="py-2.5 pr-3 theme-muted">${accName}</td>
+                <td class="py-2.5 pr-3 text-right font-bold ${tx.type === 'addition' ? 'text-emerald-600' : ''}">${formatPHP(sign * tx.amount, true)}</td>
+                <td class="py-2.5 text-right whitespace-nowrap">
+                  <button type="button" onclick="deleteTransaction('${tx.id}')" class="text-xs font-semibold text-rose-600 hover:underline">Delete</button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+    }
+
+    function renderAccountsTab() {
+      const grid = document.getElementById('accountsGrid');
+      if (grid) {
+        grid.innerHTML = appState.accounts.map(acc => {
+          const curBal = computeAccountBalanceAt(acc.id, '2027-12-31');
+          return `
+            <div class="theme-surface-alt rounded-2xl p-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-sm font-extrabold">${acc.name}</div>
+                  <div class="text-[11px] theme-muted">${acc.type} • Dec 9 Base: ${formatPHP(acc.startDec9_2026)}</div>
+                </div>
+                <button type="button" onclick="openAccountModal('${acc.id}')" class="rounded-lg border theme-border px-2.5 py-1 text-xs font-semibold hover:border-indigo-500">Edit</button>
+              </div>
+              <div class="mt-3 text-xl font-extrabold text-indigo-600">${formatPHP(curBal)}</div>
+            </div>
+          `;
+        }).join('');
+      }
+      renderAccountStatementLedger();
+    }
+
+    function renderAccountStatementLedger() {
+      const sel = document.getElementById('accountLedgerSelect');
+      const sumBox = document.getElementById('accountLedgerSummary');
+      const tbody = document.getElementById('accountStatementBody');
+      if (!sel || !tbody) return;
+
+      const prevVal = sel.value;
+      sel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+      if ([...sel.options].some(o => o.value === prevVal)) sel.value = prevVal;
+      const accId = sel.value || (appState.accounts[0] && appState.accounts[0].id);
+      const acc = appState.accounts.find(a => a.id === accId);
+      if (!acc) return;
+
+      const startBal = Number(acc.startDec9_2026) || 0;
+      const txs = appState.transactions
+        .filter(tx => tx.accountId === accId || tx.targetAccountId === accId)
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      let running = startBal;
+      let totalIn = 0;
+      let totalOut = 0;
+
+      const rows = txs.map(tx => {
+        const beg = running;
+        const amt = Number(tx.amount) || 0;
+        let delta = 0;
+        if (tx.type === 'addition' && tx.accountId === accId) delta = amt;
+        else if ((tx.type === 'expense_cash' || tx.type === 'cc_payment' || tx.type === 'investment') && tx.accountId === accId) delta = -amt;
+        else if (tx.type === 'transfer') {
+          if (tx.targetAccountId === accId) delta += amt;
+          if (tx.accountId === accId) delta -= amt;
+        }
+        if (delta > 0) totalIn += delta;
+        if (delta < 0) totalOut += Math.abs(delta);
+        running += delta;
+        return `
+          <tr>
+            <td class="py-2 pr-3 whitespace-nowrap">${tx.date}</td>
+            <td class="py-2 pr-3 whitespace-nowrap">${formatTypeBadge(tx.type)}</td>
+            <td class="py-2 pr-3 font-semibold">${tx.note}</td>
+            <td class="py-2 pr-3 text-right">${formatPHP(beg)}</td>
+            <td class="py-2 pr-3 text-right font-bold ${delta >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${formatPHP(delta, true)}</td>
+            <td class="py-2 text-right font-extrabold">${formatPHP(running)}</td>
+          </tr>
+        `;
+      });
+
+      if (sumBox) {
+        sumBox.innerHTML = `
+          <div class="theme-surface-alt rounded-xl p-3"><div class="text-[10px] font-bold uppercase theme-muted">Dec 9 Opening</div><div class="mt-0.5 text-sm font-extrabold">${formatPHP(startBal)}</div></div>
+          <div class="theme-surface-alt rounded-xl p-3"><div class="text-[10px] font-bold uppercase theme-muted">Total Inflows</div><div class="mt-0.5 text-sm font-extrabold text-emerald-600">${formatPHP(totalIn, true)}</div></div>
+          <div class="theme-surface-alt rounded-xl p-3"><div class="text-[10px] font-bold uppercase theme-muted">Total Outflows</div><div class="mt-0.5 text-sm font-extrabold text-rose-600">${formatPHP(-totalOut, true)}</div></div>
+          <div class="theme-surface-alt rounded-xl p-3"><div class="text-[10px] font-bold uppercase theme-muted">Current Balance</div><div class="mt-0.5 text-sm font-extrabold text-indigo-600">${formatPHP(running)}</div></div>
+        `;
+      }
+
+      tbody.innerHTML = rows.length
+        ? rows.join('')
+        : `<tr><td colspan="6" class="py-4 text-center theme-muted">No movements recorded for ${acc.name} yet.</td></tr>`;
+    }
+
+    function renderCardsAndSinking() {
+      const ccGrid = document.getElementById('creditCardsGrid');
+      if (ccGrid) {
+        ccGrid.innerHTML = appState.creditCards.map(cc => {
+          const debt = computeCardBalanceAt(cc.id, '2027-12-31');
+          const limit = Number(cc.limit) || 1;
+          const util = Math.min(100, (debt / limit) * 100);
+          return `
+            <div class="theme-surface-alt rounded-2xl p-4">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-sm font-extrabold">${cc.name}</div>
+                  <div class="text-[11px] theme-muted">Cutoff Day ${cc.cutoffDay} • Due Day ${cc.dueDay} • Limit ${formatPHP(cc.limit)}</div>
+                </div>
+                <button type="button" onclick="openCardModal('${cc.id}')" class="rounded-lg border theme-border px-2.5 py-1 text-xs font-semibold hover:border-indigo-500">Edit</button>
+              </div>
+              <div class="mt-3 flex items-baseline justify-between">
+                <span class="text-xl font-extrabold text-rose-600">${formatPHP(debt)}</span>
+                <span class="text-xs font-bold theme-muted">${util.toFixed(1)}% utilized</span>
+              </div>
+              <div class="mt-2 h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800">
+                <div class="h-2 rounded-full bg-rose-500" style="width:${util.toFixed(1)}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      renderCardStatementLedger();
+
+      const sfGrid = document.getElementById('sinkingFundsGrid');
+      if (sfGrid) {
+        sfGrid.innerHTML = appState.sinkingFunds.map(sf => {
+          const saved = Number(sf.saved) || 0;
+          const target = Math.max(1, Number(sf.target) || 1);
+          const pct = Math.min(100, (saved / target) * 100);
+          return `
+            <div class="theme-surface-alt rounded-2xl p-4">
+              <div class="flex items-start justify-between gap-2">
+                <div class="text-sm font-extrabold">${sf.name}</div>
+                <button type="button" onclick="openSinkingModal('${sf.id}')" class="rounded-lg border theme-border px-2 py-0.5 text-xs font-semibold hover:border-indigo-500">Edit</button>
+              </div>
+              <div class="mt-2 text-lg font-extrabold text-emerald-600">${formatPHP(saved)} <span class="text-xs font-normal theme-muted">/ ${formatPHP(sf.target)}</span></div>
+              <div class="mt-2 h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800">
+                <div class="h-2 rounded-full bg-emerald-500" style="width:${pct.toFixed(1)}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    function renderCardStatementLedger() {
+      const sel = document.getElementById('cardLedgerSelect');
+      const sumBox = document.getElementById('cardLedgerSummary');
+      const tbody = document.getElementById('cardStatementBody');
+      if (!sel || !tbody) return;
+
+      const prevVal = sel.value;
+      sel.innerHTML = appState.creditCards.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      if ([...sel.options].some(o => o.value === prevVal)) sel.value = prevVal;
+      const ccId = sel.value || (appState.creditCards[0] && appState.creditCards[0].id);
+      const cc = appState.creditCards.find(c => c.id === ccId);
+      if (!cc) return;
+
+      const startDebt = (Number(cc.startStatementDue) || 0) + (Number(cc.startUnbilled) || 0);
+      const txs = appState.transactions
+        .filter(tx => (tx.type === 'expense_cc' && tx.accountId === ccId) || (tx.type === 'cc_payment' && tx.targetAccountId === ccId))
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      let running = startDebt;
+      let swipes = 0;
+      let payments = 0;
+
+      const rows = txs.map(tx => {
+        const beg = running;
+        const amt = Number(tx.amount) || 0;
+        const delta = tx.type === 'expense_cc' ? amt : -amt;
+        if (delta > 0) swipes += delta;
+        else payments += Math.abs(delta);
+        running = Math.max(0, running + delta);
+        return `
+          <tr>
+            <td class="py-2 pr-3 whitespace-nowrap">${tx.date}</td>
+            <td class="py-2 pr-3 whitespace-nowrap">${formatTypeBadge(tx.type)}</td>
+            <td class="py-2 pr-3 font-semibold">${tx.note}</td>
+            <td class="py-2 pr-3 text-right">${formatPHP(beg)}</td>
+            <td class="py-2 pr-3 text-right font-bold ${delta >= 0 ? 'text-rose-600' : 'text-emerald-600'}">${formatPHP(delta, true)}</td>
+            <td class="py-2 text-right font-extrabold">${formatPHP(running)}</td>
+          </tr>
+        `;
+      });
+
+      if (sumBox) {
+        sumBox.innerHTML = `
+          <div class="theme-surface-alt rounded-xl p-3"><div class="text-[10px] font-bold uppercase theme-muted">Dec 9 Opening Debt</div><div class="mt-0.5 text-sm font-extrabold">${formatPHP(startDebt)}</div></div>
+          <div class="theme-surface-alt rounded-xl p-3"><div class="text-[10px] font-bold uppercase theme-muted">Card Swipes</div><div class="mt-0.5 text-sm font-extrabold text-rose-600">${formatPHP(swipes, true)}</div></div>
+          <div class="theme-surface-alt rounded-xl p-3"><div class="text-[10px] font-bold uppercase theme-muted">Payments Made</div><div class="mt-0.5 text-sm font-extrabold text-emerald-600">${formatPHP(-payments, true)}</div></div>
+          <div class="theme-surface-alt rounded-xl p-3"><div class="text-[10px] font-bold uppercase theme-muted">Current Debt</div><div class="mt-0.5 text-sm font-extrabold text-rose-600">${formatPHP(running)}</div></div>
+        `;
+      }
+
+      tbody.innerHTML = rows.length
+        ? rows.join('')
+        : `<tr><td colspan="6" class="py-4 text-center theme-muted">No credit card activity logged for ${cc.name}.</td></tr>`;
+    }
+
+    function renderInvestmentsTab() {
+      const totalCost = appState.deployedPositions.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+      const totalMkt = appState.deployedPositions.reduce((s, p) => s + getPositionMarketValue(p), 0);
+      const unrealPnl = totalMkt - totalCost;
+      const fundAccounts = appState.accounts.filter(isInvestmentFundAccount);
+      const buyingPower = fundAccounts.reduce((s, a) => s + computeAccountBalanceAt(a.id, '2027-12-31'), 0);
+      const totalYield = appState.transactions
+        .filter(tx => tx.type === 'addition' && ['Dividend / Yield', 'Interest / Yield', 'Realized Gain'].includes(tx.category))
+        .reduce((s, tx) => s + (Number(tx.amount) || 0), 0);
+
+      const elCost = document.getElementById('p2TotalDeployed');
+      const elMkt = document.getElementById('p2TotalMarketVal');
+      const elPnl = document.getElementById('p2UnrealizedPnL');
+      const elBp = document.getElementById('p2DryPowder');
+      const elYld = document.getElementById('p2TotalYield');
+      if (elCost) elCost.textContent = formatPHP(totalCost);
+      if (elMkt) elMkt.textContent = formatPHP(totalMkt);
+      if (elPnl) {
+        elPnl.textContent = formatPHP(unrealPnl, true);
+        elPnl.className = `mt-1 text-base font-extrabold ${unrealPnl >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+      }
+      if (elBp) elBp.textContent = formatPHP(buyingPower);
+      if (elYld) elYld.textContent = formatPHP(totalYield);
+
+      const brokerGrid = document.getElementById('brokerageCardsGrid');
+      if (brokerGrid) {
+        brokerGrid.innerHTML = fundAccounts.length
+          ? fundAccounts.map(acc => `
+              <div class="theme-surface-alt rounded-2xl p-4">
+                <div class="text-sm font-extrabold">${acc.name}</div>
+                <div class="text-[11px] theme-muted">${acc.type}</div>
+                <div class="mt-2 text-lg font-extrabold text-sky-600">Buying Power: ${formatPHP(computeAccountBalanceAt(acc.id, '2027-12-31'))}</div>
+              </div>
+            `).join('')
+          : `<p class="text-xs theme-muted">No brokerage investment accounts linked yet.</p>`;
+      }
+
+      const posBody = document.getElementById('deployedPositionsBody');
+      if (posBody) {
+        if (!appState.deployedPositions.length) {
+          posBody.innerHTML = `<tr><td colspan="8" class="py-4 text-center theme-muted">No active positions yet. Click "+ Deploy Capital" to add one.</td></tr>`;
+        } else {
+          posBody.innerHTML = appState.deployedPositions.map(pos => {
+            const cost = Number(pos.amount) || 0;
+            const mkt = getPositionMarketValue(pos);
+            const pnl = mkt - cost;
+            const units = Number(pos.units) || 0;
+            const avgCost = units > 0 ? cost / units : 0;
+            return `
+              <tr>
+                <td class="py-2.5 pr-3 whitespace-nowrap">${pos.date || '—'}</td>
+                <td class="py-2.5 pr-3 font-extrabold">${pos.ticker || '—'} <span class="block text-[10px] font-normal theme-muted">${pos.market || ''}</span></td>
+                <td class="py-2.5 pr-3 theme-muted">${units > 0 ? `${units} @ ${formatPHP(avgCost)}` : '—'}</td>
+                <td class="py-2.5 pr-3 theme-muted">${getEntityName(pos.accountId)}</td>
+                <td class="py-2.5 pr-3 text-right font-semibold">${formatPHP(cost)}</td>
+                <td class="py-2.5 pr-3 text-right font-bold text-indigo-600">${formatPHP(mkt)}</td>
+                <td class="py-2.5 pr-3 text-right font-bold ${pnl >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${formatPHP(pnl, true)}</td>
+                <td class="py-2.5 text-right whitespace-nowrap space-x-2">
+                  <button type="button" onclick="openSellPositionModal('${pos.id}')" class="text-xs font-semibold text-emerald-600 hover:underline">Sell</button>
+                  <button type="button" onclick="deletePosition('${pos.id}')" class="text-xs font-semibold text-rose-600 hover:underline">Remove</button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+      }
+
+      const incBody = document.getElementById('invIncomeLogBody');
+      if (incBody) {
+        const incRows = appState.transactions.filter(tx => tx.type === 'addition' && ['Dividend / Yield', 'Interest / Yield', 'Realized Gain'].includes(tx.category));
+        incBody.innerHTML = incRows.length
+          ? incRows.map(tx => `
+              <tr>
+                <td class="py-2 pr-3 whitespace-nowrap">${tx.date}</td>
+                <td class="py-2 pr-3 font-semibold">${tx.category}</td>
+                <td class="py-2 pr-3">${tx.note}</td>
+                <td class="py-2 pr-3 theme-muted">${getEntityName(tx.accountId)}</td>
+                <td class="py-2 text-right font-bold text-emerald-600">${formatPHP(tx.amount, true)}</td>
+              </tr>
+            `).join('')
+          : `<tr><td colspan="5" class="py-4 text-center theme-muted">No dividends or realized gains recorded yet.</td></tr>`;
+      }
+    }
+
+    function ensurePhBrokerages() {
+      const additions = [
+        { id: 'acc-firstmetro', name: 'First Metro Securities Brokerage', type: 'PSE Brokerage Investment Fund', startDec9_2026: 0 },
+        { id: 'acc-col', name: 'COL Financial Brokerage', type: 'PSE Brokerage Investment Fund', startDec9_2026: 0 }
+      ];
+      let added = 0;
+      additions.forEach(item => {
+        if (!appState.accounts.some(a => a.id === item.id)) {
+          appState.accounts.push(item);
+          added++;
+        }
+      });
+      saveState();
+      renderAll();
+      showToast(added ? `Added ${added} PH brokerage account(s).` : 'First Metro Sec & COL Financial are already in Accounts.');
+    }
+
+    function classifyBrokersAsPseFund() {
+      appState.accounts.forEach(acc => {
+        if (isInvestmentFundAccount(acc)) {
+          acc.type = 'PSE Brokerage Investment Fund';
+        }
+      });
+      saveState();
+      renderAll();
+      showToast('Linked brokerage accounts to PSE Brokerage Investment Fund.');
     }
 
     function renderAll() {
       applyTheme(appState.theme, true);
       updateHideBalancesUI();
-      populatePeriodSelector();
+      populatePeriodSelect();
       syncQuickEntryForm();
-      renderKPIs();
-      renderBudgetProgress();
-      renderAlerts();
-      renderRecentTx();
-      renderAccounts();
-      renderCreditCards();
-      renderSinkingFunds();
-      renderInvestmentsP2();
+      renderDashboard();
+      renderAccountsTab();
+      renderCardsAndSinking();
+      renderInvestmentsTab();
       renderFullLedger();
       renderSchedule();
       renderSummaryAnalytics();
-      updateInvFeeCalc();
-      updateCloudSyncUI();
+      updateOneDriveUI();
+    }
+
+    /* ==================== MODAL HANDLERS ==================== */
+    function toggleAddAccountTypeBox(show) {
+      document.getElementById('newAccTypeBox')?.classList.toggle('hidden', !show);
+    }
+
+    function saveNewAccountType() {
+      const name = (document.getElementById('newAccTypeName')?.value || '').trim();
+      if (!name) return;
+      if (!appState.accountTypes.includes(name)) appState.accountTypes.push(name);
+      const sel = document.getElementById('accTypeInput');
+      if (sel) {
+        sel.innerHTML = appState.accountTypes.map(t => `<option value="${t}">${t}</option>`).join('');
+        sel.value = name;
+      }
+      document.getElementById('newAccTypeName').value = '';
+      toggleAddAccountTypeBox(false);
+    }
+
+    function openAccountModal(editId = null) {
+      const sel = document.getElementById('accTypeInput');
+      if (sel) sel.innerHTML = appState.accountTypes.map(t => `<option value="${t}">${t}</option>`).join('');
+      const delBtn = document.getElementById('accDeleteBtn');
+      const title = document.getElementById('accountModalTitle');
+
+      if (editId) {
+        const acc = appState.accounts.find(a => a.id === editId);
+        if (!acc) return;
+        title.textContent = 'Edit Account';
+        document.getElementById('accEditIdInput').value = acc.id;
+        document.getElementById('accNameInput').value = acc.name;
+        if (sel) sel.value = acc.type;
+        setCurrencyField('accStartInput', acc.startDec9_2026);
+        delBtn?.classList.remove('hidden');
+      } else {
+        title.textContent = 'Add Cash / Bank Account';
+        document.getElementById('accEditIdInput').value = '';
+        document.getElementById('accNameInput').value = '';
+        if (sel) sel.value = appState.accountTypes[0] || 'Checking / Payroll';
+        setCurrencyField('accStartInput', 0);
+        delBtn?.classList.add('hidden');
+      }
+      document.getElementById('accountModal')?.classList.add('open');
+    }
+
+    function handleSaveAccount(e) {
+      e.preventDefault();
+      const editId = document.getElementById('accEditIdInput')?.value;
+      const name = (document.getElementById('accNameInput')?.value || '').trim();
+      const type = document.getElementById('accTypeInput')?.value || 'Checking / Payroll';
+      const startBal = parsePHPInput(document.getElementById('accStartInput')?.value);
+      if (!name) return;
+
+      if (editId) {
+        const acc = appState.accounts.find(a => a.id === editId);
+        if (acc) {
+          acc.name = name;
+          acc.type = type;
+          acc.startDec9_2026 = startBal;
+        }
+      } else {
+        appState.accounts.push({
+          id: `acc-${Date.now()}`,
+          name,
+          type,
+          startDec9_2026: startBal
+        });
+      }
+      saveState();
+      closeModal('accountModal');
+      renderAll();
+      showToast('Account saved.');
+    }
+
+    function deleteEditingAccount() {
+      const editId = document.getElementById('accEditIdInput')?.value;
+      if (!editId) return;
+      appState.accounts = appState.accounts.filter(a => a.id !== editId);
+      saveState();
+      closeModal('accountModal');
+      renderAll();
+      showToast('Account removed.');
+    }
+
+    function openCardModal(editId = null) {
+      const delBtn = document.getElementById('ccDeleteBtn');
+      const title = document.getElementById('cardModalTitle');
+      if (editId) {
+        const cc = appState.creditCards.find(c => c.id === editId);
+        if (!cc) return;
+        title.textContent = 'Edit Credit Card';
+        document.getElementById('ccEditIdInput').value = cc.id;
+        document.getElementById('ccNameInput').value = cc.name;
+        setCurrencyField('ccLimitInput', cc.limit);
+        document.getElementById('ccCutoffInput').value = cc.cutoffDay || 15;
+        document.getElementById('ccDueInput').value = cc.dueDay || 5;
+        setCurrencyField('ccStartDueInput', cc.startStatementDue || 0);
+        setCurrencyField('ccStartUnbilledInput', cc.startUnbilled || 0);
+        delBtn?.classList.remove('hidden');
+      } else {
+        title.textContent = 'Add Credit Card';
+        document.getElementById('ccEditIdInput').value = '';
+        document.getElementById('ccNameInput').value = '';
+        setCurrencyField('ccLimitInput', 100000);
+        document.getElementById('ccCutoffInput').value = 15;
+        document.getElementById('ccDueInput').value = 5;
+        setCurrencyField('ccStartDueInput', 0);
+        setCurrencyField('ccStartUnbilledInput', 0);
+        delBtn?.classList.add('hidden');
+      }
+      document.getElementById('cardModal')?.classList.add('open');
+    }
+
+    function handleSaveCard(e) {
+      e.preventDefault();
+      const editId = document.getElementById('ccEditIdInput')?.value;
+      const name = (document.getElementById('ccNameInput')?.value || '').trim();
+      const limit = Math.max(0, parsePHPInput(document.getElementById('ccLimitInput')?.value));
+      const cutoffDay = Math.min(31, Math.max(1, Number(document.getElementById('ccCutoffInput')?.value) || 15));
+      const dueDay = Math.min(31, Math.max(1, Number(document.getElementById('ccDueInput')?.value) || 5));
+      const startStatementDue = Math.max(0, parsePHPInput(document.getElementById('ccStartDueInput')?.value));
+      const startUnbilled = Math.max(0, parsePHPInput(document.getElementById('ccStartUnbilledInput')?.value));
+      if (!name) return;
+
+      if (editId) {
+        const cc = appState.creditCards.find(c => c.id === editId);
+        if (cc) Object.assign(cc, { name, limit, cutoffDay, dueDay, startStatementDue, startUnbilled });
+      } else {
+        appState.creditCards.push({ id: `cc-${Date.now()}`, name, limit, cutoffDay, dueDay, startStatementDue, startUnbilled });
+      }
+      saveState();
+      closeModal('cardModal');
+      renderAll();
+      showToast('Credit card saved.');
+    }
+
+    function deleteEditingCard() {
+      const editId = document.getElementById('ccEditIdInput')?.value;
+      if (!editId) return;
+      appState.creditCards = appState.creditCards.filter(c => c.id !== editId);
+      saveState();
+      closeModal('cardModal');
+      renderAll();
+      showToast('Credit card removed.');
+    }
+
+    function openSinkingModal(editId = null) {
+      const delBtn = document.getElementById('sfDeleteBtn');
+      const title = document.getElementById('sinkingModalTitle');
+      if (editId) {
+        const sf = appState.sinkingFunds.find(s => s.id === editId);
+        if (!sf) return;
+        title.textContent = 'Edit Sinking Fund';
+        document.getElementById('sfEditIdInput').value = sf.id;
+        document.getElementById('sfNameInput').value = sf.name;
+        setCurrencyField('sfSavedInput', sf.saved);
+        setCurrencyField('sfTargetInput', sf.target);
+        delBtn?.classList.remove('hidden');
+      } else {
+        title.textContent = 'Add Sinking Fund';
+        document.getElementById('sfEditIdInput').value = '';
+        document.getElementById('sfNameInput').value = '';
+        setCurrencyField('sfSavedInput', 0);
+        setCurrencyField('sfTargetInput', 50000);
+        delBtn?.classList.add('hidden');
+      }
+      document.getElementById('sinkingModal')?.classList.add('open');
+    }
+
+    function handleSaveSinking(e) {
+      e.preventDefault();
+      const editId = document.getElementById('sfEditIdInput')?.value;
+      const name = (document.getElementById('sfNameInput')?.value || '').trim();
+      const saved = Math.max(0, parsePHPInput(document.getElementById('sfSavedInput')?.value));
+      const target = Math.max(1, parsePHPInput(document.getElementById('sfTargetInput')?.value));
+      if (!name) return;
+
+      if (editId) {
+        const sf = appState.sinkingFunds.find(s => s.id === editId);
+        if (sf) Object.assign(sf, { name, saved, target });
+      } else {
+        appState.sinkingFunds.push({ id: `sf-${Date.now()}`, name, saved, target });
+      }
+      saveState();
+      closeModal('sinkingModal');
+      renderAll();
+      showToast('Sinking fund saved.');
+    }
+
+    function deleteEditingSinking() {
+      const editId = document.getElementById('sfEditIdInput')?.value;
+      if (!editId) return;
+      appState.sinkingFunds = appState.sinkingFunds.filter(s => s.id !== editId);
+      saveState();
+      closeModal('sinkingModal');
+      renderAll();
+      showToast('Sinking fund removed.');
+    }
+
+    function openDeployModal() {
+      const accSel = document.getElementById('depAccountInput');
+      if (accSel) {
+        accSel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name} (${formatPHP(computeAccountBalanceAt(a.id, '2027-12-31'))})</option>`).join('');
+        const preferred = appState.accounts.find(isInvestmentFundAccount);
+        if (preferred) accSel.value = preferred.id;
+      }
+      document.getElementById('depEditIdInput').value = '';
+      document.getElementById('depTickerInput').value = '';
+      document.getElementById('depUnitsInput').value = '';
+      document.getElementById('depAmountInput').value = '';
+      document.getElementById('depMarketValInput').value = '';
+      document.getElementById('deployModal')?.classList.add('open');
+    }
+
+    function handleDeployCapital(e) {
+      e.preventDefault();
+      const date = document.getElementById('depDateInput')?.value || '2026-12-12';
+      const market = document.getElementById('depMarketInput')?.value || 'PSE Stocks / REITs';
+      const ticker = (document.getElementById('depTickerInput')?.value || '').trim().toUpperCase();
+      const units = Number(document.getElementById('depUnitsInput')?.value) || 0;
+      const amount = parsePHPInput(document.getElementById('depAmountInput')?.value);
+      const marketVal = parsePHPInput(document.getElementById('depMarketValInput')?.value) || amount;
+      const accountId = document.getElementById('depAccountInput')?.value || (appState.accounts[0] && appState.accounts[0].id);
+
+      if (!ticker || amount <= 0) {
+        showToast('Enter a ticker and valid cost basis.');
+        return;
+      }
+
+      appState.deployedPositions.push({
+        id: `pos-${Date.now()}`,
+        date,
+        market,
+        ticker,
+        units,
+        amount,
+        marketValue: marketVal,
+        accountId
+      });
+
+      appState.transactions.push({
+        id: `tx-${Date.now()}`,
+        date,
+        type: 'investment',
+        amount,
+        category: 'Investment Deployment (P2)',
+        accountId,
+        targetAccountId: null,
+        note: `Buy ${ticker}${units > 0 ? ` (${units} units)` : ''}`
+      });
+
+      saveState();
+      closeModal('deployModal');
+      renderAll();
+      showToast(`Deployed ${formatPHP(amount)} into ${ticker}.`);
+    }
+
+    function openSellPositionModal(posId) {
+      const pos = appState.deployedPositions.find(p => p.id === posId);
+      if (!pos) return;
+      document.getElementById('sellPosIdInput').value = pos.id;
+      const mkt = getPositionMarketValue(pos);
+      setCurrencyField('sellProceedsInput', mkt);
+      document.getElementById('sellDateInput').value = '2026-12-20';
+      document.getElementById('sellPosSummaryBox').innerHTML =
+        `<strong>${pos.ticker}</strong> • Cost Basis: <strong>${formatPHP(pos.amount)}</strong> • Market Value: <strong>${formatPHP(mkt)}</strong>`;
+      const sel = document.getElementById('sellTargetAccountInput');
+      if (sel) {
+        sel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+        if (pos.accountId) sel.value = pos.accountId;
+      }
+      document.getElementById('sellPositionModal')?.classList.add('open');
+    }
+
+    function handleSellPosition(e) {
+      e.preventDefault();
+      const posId = document.getElementById('sellPosIdInput')?.value;
+      const pos = appState.deployedPositions.find(p => p.id === posId);
+      if (!pos) return;
+      const date = document.getElementById('sellDateInput')?.value || '2026-12-20';
+      const proceeds = Math.max(0, parsePHPInput(document.getElementById('sellProceedsInput')?.value));
+      const targetAcc = document.getElementById('sellTargetAccountInput')?.value || pos.accountId;
+
+      appState.deployedPositions = appState.deployedPositions.filter(p => p.id !== posId);
+      if (proceeds > 0 && targetAcc) {
+        appState.transactions.push({
+          id: `tx-${Date.now()}`,
+          date,
+          type: 'addition',
+          amount: proceeds,
+          category: 'Realized Gain',
+          accountId: targetAcc,
+          targetAccountId: null,
+          note: `Sold ${pos.ticker} position`
+        });
+      }
+      saveState();
+      closeModal('sellPositionModal');
+      renderAll();
+      showToast(`Sold ${pos.ticker} and credited ${formatPHP(proceeds)}.`);
+    }
+
+    function deletePosition(posId) {
+      appState.deployedPositions = appState.deployedPositions.filter(p => p.id !== posId);
+      saveState();
+      renderAll();
+      showToast('Position removed.');
+    }
+
+    function openInvIncomeModal() {
+      const sel = document.getElementById('invIncAccInput');
+      if (sel) {
+        sel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+        const preferred = appState.accounts.find(isInvestmentFundAccount);
+        if (preferred) sel.value = preferred.id;
+      }
+      document.getElementById('invIncAmountInput').value = '';
+      document.getElementById('invIncNoteInput').value = '';
+      document.getElementById('invIncomeModal')?.classList.add('open');
+    }
+
+    function handleSaveInvIncome(e) {
+      e.preventDefault();
+      const date = document.getElementById('invIncDateInput')?.value || '2026-12-15';
+      const category = document.getElementById('invIncCatInput')?.value || 'Dividend / Yield';
+      const amount = parsePHPInput(document.getElementById('invIncAmountInput')?.value);
+      const accountId = document.getElementById('invIncAccInput')?.value || (appState.accounts[0] && appState.accounts[0].id);
+      const note = (document.getElementById('invIncNoteInput')?.value || '').trim();
+      if (amount <= 0 || !note) return;
+
+      appState.transactions.push({
+        id: `tx-${Date.now()}`,
+        date,
+        type: 'addition',
+        amount,
+        category,
+        accountId,
+        targetAccountId: null,
+        note
+      });
+      saveState();
+      closeModal('invIncomeModal');
+      renderAll();
+      showToast(`Recorded ${formatPHP(amount)} ${category}.`);
+    }
+
+    function openBudgetCapsModal() {
+      const list = document.getElementById('capsEditorList');
+      if (!list) return;
+      const entries = Object.entries(appState.budgetCaps);
+      list.innerHTML = entries.map(([cat, cap], idx) => `
+        <div class="flex items-center gap-2">
+          <input type="text" data-cap-old="${encodeURIComponent(cat)}" id="capName_${idx}" value="${cat.replace(/"/g, '&quot;')}" class="theme-input flex-1 !py-1.5 !text-xs font-semibold" />
+          <input type="text" inputmode="decimal" id="capVal_${idx}" value="${formatCurrencyInputValue(Number(cap).toFixed(2), true)}" class="theme-input php-currency-input !w-36 !py-1.5 !text-xs font-bold" />
+        </div>
+      `).join('');
+      document.getElementById('budgetCapsModal')?.classList.add('open');
+    }
+
+    function addCategoryFromCapsModal() {
+      const name = (document.getElementById('modalNewCatName')?.value || '').trim();
+      const cap = Math.max(0, parsePHPInput(document.getElementById('modalNewCatCap')?.value));
+      if (!name) return;
+      appState.budgetCaps[name] = cap;
+      document.getElementById('modalNewCatName').value = '';
+      document.getElementById('modalNewCatCap').value = '';
+      openBudgetCapsModal();
+    }
+
+    function saveBudgetCaps() {
+      const list = document.getElementById('capsEditorList');
+      if (!list) return;
+      const nameInputs = Array.from(list.querySelectorAll('[data-cap-old]'));
+      const nextCaps = {};
+      nameInputs.forEach((inp, idx) => {
+        const oldName = decodeURIComponent(inp.getAttribute('data-cap-old') || '');
+        const newName = (inp.value || '').trim();
+        const valInp = document.getElementById(`capVal_${idx}`);
+        const newCap = Math.max(0, parsePHPInput(valInp ? valInp.value : 0));
+        if (!newName) return;
+        nextCaps[newName] = newCap;
+        if (oldName && oldName !== newName) {
+          appState.transactions.forEach(tx => {
+            if (tx.category === oldName) tx.category = newName;
+          });
+        }
+      });
+      appState.budgetCaps = nextCaps;
+      saveState();
+      closeModal('budgetCapsModal');
+      renderAll();
+      showToast('Updated categories & monthly caps.');
+    }
+
+    function openEditTransactionModal(txId) {
+      const tx = appState.transactions.find(t => t.id === txId);
+      if (!tx) return;
+      document.getElementById('editTxIdInput').value = tx.id;
+      document.getElementById('editTxDateInput').value = tx.date;
+      document.getElementById('editTxTypeInput').value = tx.type;
+      setCurrencyField('editTxAmountInput', tx.amount);
+      document.getElementById('editTxNoteInput').value = tx.note;
+      syncEditTxForm(tx);
+      document.getElementById('editTxModal')?.classList.add('open');
+    }
+
+    function syncEditTxForm(existingTx = null) {
+      const type = document.getElementById('editTxTypeInput')?.value || 'expense_cash';
+      const catSel = document.getElementById('editTxCategoryInput');
+      const accSel = document.getElementById('editTxAccountInput');
+      const targetWrap = document.getElementById('editTxTargetWrap');
+      const targetSel = document.getElementById('editTxTargetInput');
+      if (!catSel || !accSel) return;
+
+      if (type === 'addition') {
+        catSel.innerHTML = appState.incomeCategories.map(c => `<option value="${c}">${c}</option>`).join('');
+      } else if (type === 'cc_payment') {
+        catSel.innerHTML = `<option value="Credit Card Payment">Credit Card Payment</option>`;
+      } else if (type === 'transfer') {
+        catSel.innerHTML = `<option value="Account Transfer">Account Transfer</option>`;
+      } else {
+        const cats = [...new Set([...Object.keys(appState.budgetCaps), 'Investment Deployment (P2)'])];
+        catSel.innerHTML = cats.map(c => `<option value="${c}">${c}</option>`).join('');
+      }
+
+      if (type === 'expense_cc') {
+        accSel.innerHTML = appState.creditCards.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+        targetWrap?.classList.add('hidden');
+      } else if (type === 'cc_payment') {
+        accSel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+        targetWrap?.classList.remove('hidden');
+        if (targetSel) targetSel.innerHTML = appState.creditCards.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      } else if (type === 'transfer') {
+        accSel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+        targetWrap?.classList.remove('hidden');
+        if (targetSel) targetSel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+      } else {
+        accSel.innerHTML = appState.accounts.map(a => `<option value="${a.id}">${a.name}</option>`).join('');
+        targetWrap?.classList.add('hidden');
+      }
+
+      if (existingTx) {
+        if ([...catSel.options].some(o => o.value === existingTx.category)) catSel.value = existingTx.category;
+        if (existingTx.accountId) accSel.value = existingTx.accountId;
+        if (existingTx.targetAccountId && targetSel) targetSel.value = existingTx.targetAccountId;
+      }
+    }
+
+    function handleSaveEditedTransaction(e) {
+      e.preventDefault();
+      const id = document.getElementById('editTxIdInput')?.value;
+      const tx = appState.transactions.find(t => t.id === id);
+      if (!tx) return;
+      const type = document.getElementById('editTxTypeInput')?.value || tx.type;
+      tx.date = document.getElementById('editTxDateInput')?.value || tx.date;
+      tx.type = type;
+      tx.amount = Math.max(0, parsePHPInput(document.getElementById('editTxAmountInput')?.value));
+      tx.category = document.getElementById('editTxCategoryInput')?.value || tx.category;
+      tx.accountId = document.getElementById('editTxAccountInput')?.value || tx.accountId;
+      tx.targetAccountId = (type === 'cc_payment' || type === 'transfer')
+        ? (document.getElementById('editTxTargetInput')?.value || null)
+        : null;
+      tx.note = (document.getElementById('editTxNoteInput')?.value || '').trim();
+      saveState();
+      closeModal('editTxModal');
+      renderAll();
+      showToast('Transaction updated.');
     }
 
     /* ==================== STANDARD & INVESTMENT FEE CALCULATORS ==================== */
@@ -4153,15 +4013,24 @@
         initPinInputs();
         initCurrencyInputs();
         renderAll();
+        updateOneDriveUI();
         if (hasPinConfigured() && !sessionAppUnlocked) {
           openPinLockScreen('unlock');
         }
         const cfg = getCloudConfig();
         if (cfg.dbUrl && cfg.syncKey) {
+          startCloudAutoSyncLoop();
           syncFromCloud(true);
         }
       } catch (err) {
         console.error('Initialization error:', err);
+      }
+    });
+
+    window.addEventListener('focus', () => {
+      const cfg = getCloudConfig();
+      if (cfg.dbUrl && cfg.syncKey) {
+        syncFromCloud(true);
       }
     });
   </script>
