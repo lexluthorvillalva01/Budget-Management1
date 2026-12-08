@@ -468,10 +468,14 @@
               </div>
 
               <form onsubmit="handleQuickEntrySubmit(event)" class="mt-4 space-y-3">
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <div>
                     <label class="mb-1 block text-xs font-semibold theme-muted">Date</label>
                     <input type="date" id="qeDate" min="2026-12-09" max="2027-12-31" value="2026-12-09" class="theme-input" required />
+                  </div>
+                  <div>
+                    <label class="mb-1 block text-xs font-semibold theme-muted">Time</label>
+                    <input type="time" id="qeTime" value="12:00" class="theme-input" required />
                   </div>
                   <div>
                     <label class="mb-1 block text-xs font-semibold theme-muted">Transaction Type</label>
@@ -562,7 +566,7 @@
               <table class="w-full text-left text-xs">
                 <thead>
                   <tr class="border-b theme-border text-[11px] uppercase theme-muted">
-                    <th class="py-2 pr-3">Date</th>
+                    <th class="py-2 pr-3">Date &amp; Time</th>
                     <th class="py-2 pr-3">Type</th>
                     <th class="py-2 pr-3">Description</th>
                     <th class="py-2 pr-3">Category</th>
@@ -613,7 +617,7 @@
               <table class="w-full text-left text-xs">
                 <thead>
                   <tr class="border-b theme-border text-[11px] uppercase theme-muted">
-                    <th class="py-2 pr-3">Date</th>
+                    <th class="py-2 pr-3">Date &amp; Time</th>
                     <th class="py-2 pr-3">Type</th>
                     <th class="py-2 pr-3">Description</th>
                     <th class="py-2 pr-3 text-right">Beginning Bal</th>
@@ -658,7 +662,7 @@
               <table class="w-full text-left text-xs">
                 <thead>
                   <tr class="border-b theme-border text-[11px] uppercase theme-muted">
-                    <th class="py-2 pr-3">Date</th>
+                    <th class="py-2 pr-3">Date &amp; Time</th>
                     <th class="py-2 pr-3">Type</th>
                     <th class="py-2 pr-3">Description</th>
                     <th class="py-2 pr-3 text-right">Beginning Debt</th>
@@ -806,7 +810,7 @@
               <table class="w-full text-left text-xs">
                 <thead>
                   <tr class="border-b theme-border text-[11px] uppercase theme-muted">
-                    <th class="py-2 pr-3">Date</th>
+                    <th class="py-2 pr-3">Date &amp; Time</th>
                     <th class="py-2 pr-3">Type</th>
                     <th class="py-2 pr-3">Description</th>
                     <th class="py-2 pr-3">Category</th>
@@ -1248,10 +1252,14 @@
       </div>
       <form onsubmit="handleSaveEditedTransaction(event)" class="mt-4 space-y-3">
         <input type="hidden" id="editTxIdInput" />
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label class="mb-1 block text-xs font-semibold theme-muted">Date</label>
             <input type="date" id="editTxDateInput" min="2026-12-09" max="2027-12-31" class="theme-input" required />
+          </div>
+          <div>
+            <label class="mb-1 block text-xs font-semibold theme-muted">Time</label>
+            <input type="time" id="editTxTimeInput" value="12:00" class="theme-input" required />
           </div>
           <div>
             <label class="mb-1 block text-xs font-semibold theme-muted">Type</label>
@@ -1592,25 +1600,37 @@
         { id: 'pos-2', date: '2026-12-11', market: 'PSE Stocks / REITs', ticker: 'BPI', units: 80, amount: 10240, marketValue: 10560, accountId: 'acc-col' }
       ],
       transactions: [
-        { id: 'tx-1', date: '2026-12-10', type: 'expense_cash', amount: 3450, category: 'Groceries & Dining', accountId: 'acc-gcash', targetAccountId: null, note: 'SM Supermarket Weekly Groceries' },
-        { id: 'tx-2', date: '2026-12-12', type: 'expense_cc', amount: 2890, category: 'Housing & Utilities', accountId: 'cc-ub', targetAccountId: null, note: 'Meralco Electricity Bill' },
-        { id: 'tx-3', date: '2026-12-15', type: 'addition', amount: 42000, category: 'Salary & Bonus', accountId: 'acc-bpi', targetAccountId: null, note: 'Mid-December Payroll + 13th Month' },
-        { id: 'tx-4', date: '2026-12-18', type: 'cc_payment', amount: 8400, category: 'Credit Card Payment', accountId: 'acc-bpi', targetAccountId: 'cc-ub', note: 'UnionBank Statement Payment' },
-        { id: 'tx-5', date: '2026-12-20', type: 'transfer', amount: 15000, category: 'Account Transfer', accountId: 'acc-bpi', targetAccountId: 'acc-maya', note: 'Monthly High-Yield Savings Transfer' },
-        { id: 'tx-6', date: '2027-01-15', type: 'addition', amount: 40000, category: 'Salary & Bonus', accountId: 'acc-bpi', targetAccountId: null, note: 'January Mid-Month Payroll' }
+        { id: 'tx-1', date: '2026-12-10', time: '10:15', type: 'expense_cash', amount: 3450, category: 'Groceries & Dining', accountId: 'acc-gcash', targetAccountId: null, note: 'SM Supermarket Weekly Groceries' },
+        { id: 'tx-2', date: '2026-12-12', time: '14:30', type: 'expense_cc', amount: 2890, category: 'Housing & Utilities', accountId: 'cc-ub', targetAccountId: null, note: 'Meralco Electricity Bill' },
+        { id: 'tx-3', date: '2026-12-15', time: '09:00', type: 'addition', amount: 42000, category: 'Salary & Bonus', accountId: 'acc-bpi', targetAccountId: null, note: 'Mid-December Payroll + 13th Month' },
+        { id: 'tx-4', date: '2026-12-18', time: '11:20', type: 'cc_payment', amount: 8400, category: 'Credit Card Payment', accountId: 'acc-bpi', targetAccountId: 'cc-ub', note: 'UnionBank Statement Payment' },
+        { id: 'tx-5', date: '2026-12-20', time: '16:45', type: 'transfer', amount: 15000, category: 'Account Transfer', accountId: 'acc-bpi', targetAccountId: 'acc-maya', note: 'Monthly High-Yield Savings Transfer' },
+        { id: 'tx-6', date: '2027-01-15', time: '09:05', type: 'addition', amount: 40000, category: 'Salary & Bonus', accountId: 'acc-bpi', targetAccountId: null, note: 'January Mid-Month Payroll' }
       ]
     };
 
     let appState = JSON.parse(JSON.stringify(DEFAULT_STATE));
 
-    function showToast(msg) {
-      const banner = document.getElementById('toastBanner');
-      const txt = document.getElementById('toastText');
-      if (!banner || !txt) return;
-      txt.textContent = msg;
-      banner.classList.remove('hidden');
-      clearTimeout(banner._timer);
-      banner._timer = setTimeout(() => banner.classList.add('hidden'), 2800);
+    function getCurrentTimeHHMM() {
+      const now = new Date();
+      return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function formatTxTime12h(timeStr) {
+      if (!timeStr || !/^\d{1,2}:\d{2}/.test(timeStr)) return '';
+      const [hRaw, mRaw] = timeStr.split(':');
+      const h = parseInt(hRaw, 10);
+      const m = String(mRaw || '00').slice(0, 2).padStart(2, '0');
+      if (Number.isNaN(h)) return '';
+      const suffix = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return `${h12}:${m} ${suffix}`;
+    }
+
+    function compareTxChronological(a, b, desc = false) {
+      const keyA = `${a.date || ''}T${a.time || '00:00'}`;
+      const keyB = `${b.date || ''}T${b.time || '00:00'}`;
+      return desc ? keyB.localeCompare(keyA) : keyA.localeCompare(keyB);
     }
 
     function formatPHP(val, withSign = false) {
@@ -1995,10 +2015,10 @@
         .filter(tx => {
           if (typeFilter !== 'ALL' && tx.type !== typeFilter) return false;
           if (!search) return true;
-          const hay = `${tx.date} ${tx.type} ${tx.note} ${tx.category} ${getEntityName(tx.accountId)}`.toLowerCase();
+          const hay = `${tx.date} ${tx.time || ''} ${formatTxTime12h(tx.time)} ${tx.type} ${tx.note} ${tx.category} ${getEntityName(tx.accountId)}`.toLowerCase();
           return hay.includes(search);
         })
-        .sort((a, b) => b.date.localeCompare(a.date));
+        .sort((a, b) => compareTxChronological(a, b, true));
 
       if (!rows.length) {
         tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center theme-muted">No matching transactions in the ledger.</td></tr>`;
@@ -2010,9 +2030,10 @@
         const accText = tx.targetAccountId
           ? `${getEntityName(tx.accountId)} → ${getEntityName(tx.targetAccountId)}`
           : getEntityName(tx.accountId);
+        const timeLabel = formatTxTime12h(tx.time);
         return `
           <tr>
-            <td class="py-2.5 pr-3 font-medium whitespace-nowrap">${tx.date}</td>
+            <td class="py-2.5 pr-3 font-medium whitespace-nowrap">${tx.date}${timeLabel ? ` <span class="block text-[10px] theme-muted">${timeLabel}</span>` : ''}</td>
             <td class="py-2.5 pr-3 whitespace-nowrap">${formatTypeBadge(tx.type)}</td>
             <td class="py-2.5 pr-3 font-semibold">${tx.note}</td>
             <td class="py-2.5 pr-3 theme-muted">${tx.category}</td>
@@ -2600,11 +2621,12 @@
     }
 
     function exportCSV() {
-      const headers = ['Date', 'Type', 'Description', 'Category', 'Account / Card', 'Target', 'Amount (PHP)'];
+      const headers = ['Date', 'Time', 'Type', 'Description', 'Category', 'Account / Card', 'Target', 'Amount (PHP)'];
       const lines = [headers.join(',')];
-      appState.transactions.forEach(tx => {
+      [...appState.transactions].sort((a, b) => compareTxChronological(a, b, false)).forEach(tx => {
         const row = [
           tx.date,
+          tx.time || '',
           tx.type,
           `"${String(tx.note || '').replace(/"/g, '""')}"`,
           `"${String(tx.category || '').replace(/"/g, '""')}"`,
@@ -2836,6 +2858,7 @@
     function handleQuickEntrySubmit(event) {
       event.preventDefault();
       const date = document.getElementById('qeDate')?.value || '2026-12-09';
+      const time = document.getElementById('qeTime')?.value || getCurrentTimeHHMM();
       const type = document.getElementById('qeType')?.value || 'expense_cash';
       const amount = parsePHPInput(document.getElementById('qeAmount')?.value);
       const category = document.getElementById('qeCategory')?.value || 'General';
@@ -2857,6 +2880,7 @@
       appState.transactions.push({
         id: `tx-${Date.now()}`,
         date,
+        time,
         type,
         amount,
         category,
@@ -2868,6 +2892,8 @@
       saveState();
       document.getElementById('qeAmount').value = '';
       document.getElementById('qeNote').value = '';
+      const timeInp = document.getElementById('qeTime');
+      if (timeInp) timeInp.value = getCurrentTimeHHMM();
       renderAll();
       showToast('Transaction recorded.');
     }
@@ -2955,7 +2981,7 @@
       if (recentBody) {
         const recent = appState.transactions
           .filter(tx => tx.date >= bounds.start && tx.date <= bounds.end)
-          .sort((a, b) => b.date.localeCompare(a.date))
+          .sort((a, b) => compareTxChronological(a, b, true))
           .slice(0, 8);
         if (!recent.length) {
           recentBody.innerHTML = `<tr><td colspan="7" class="py-4 text-center theme-muted">No transactions recorded for ${formatMonthName(appState.selectedPeriod)} yet.</td></tr>`;
@@ -2965,9 +2991,10 @@
             const accName = tx.targetAccountId
               ? `${getEntityName(tx.accountId)} → ${getEntityName(tx.targetAccountId)}`
               : getEntityName(tx.accountId);
+            const timeLabel = formatTxTime12h(tx.time);
             return `
               <tr>
-                <td class="py-2.5 pr-3 whitespace-nowrap">${tx.date}</td>
+                <td class="py-2.5 pr-3 whitespace-nowrap">${tx.date}${timeLabel ? ` <span class="block text-[10px] theme-muted">${timeLabel}</span>` : ''}</td>
                 <td class="py-2.5 pr-3 whitespace-nowrap">${formatTypeBadge(tx.type)}</td>
                 <td class="py-2.5 pr-3 font-semibold">${tx.note}</td>
                 <td class="py-2.5 pr-3 theme-muted">${tx.category}</td>
@@ -3021,7 +3048,7 @@
       const startBal = Number(acc.startDec9_2026) || 0;
       const txs = appState.transactions
         .filter(tx => tx.accountId === accId || tx.targetAccountId === accId)
-        .sort((a, b) => a.date.localeCompare(b.date));
+        .sort((a, b) => compareTxChronological(a, b, false));
 
       let running = startBal;
       let totalIn = 0;
@@ -3040,9 +3067,10 @@
         if (delta > 0) totalIn += delta;
         if (delta < 0) totalOut += Math.abs(delta);
         running += delta;
+        const timeLabel = formatTxTime12h(tx.time);
         return `
           <tr>
-            <td class="py-2 pr-3 whitespace-nowrap">${tx.date}</td>
+            <td class="py-2 pr-3 whitespace-nowrap">${tx.date}${timeLabel ? ` <span class="block text-[10px] theme-muted">${timeLabel}</span>` : ''}</td>
             <td class="py-2 pr-3 whitespace-nowrap">${formatTypeBadge(tx.type)}</td>
             <td class="py-2 pr-3 font-semibold">${tx.note}</td>
             <td class="py-2 pr-3 text-right">${formatPHP(beg)}</td>
@@ -3134,7 +3162,7 @@
       const startDebt = (Number(cc.startStatementDue) || 0) + (Number(cc.startUnbilled) || 0);
       const txs = appState.transactions
         .filter(tx => (tx.type === 'expense_cc' && tx.accountId === ccId) || (tx.type === 'cc_payment' && tx.targetAccountId === ccId))
-        .sort((a, b) => a.date.localeCompare(b.date));
+        .sort((a, b) => compareTxChronological(a, b, false));
 
       let running = startDebt;
       let swipes = 0;
@@ -3147,9 +3175,10 @@
         if (delta > 0) swipes += delta;
         else payments += Math.abs(delta);
         running = Math.max(0, running + delta);
+        const timeLabel = formatTxTime12h(tx.time);
         return `
           <tr>
-            <td class="py-2 pr-3 whitespace-nowrap">${tx.date}</td>
+            <td class="py-2 pr-3 whitespace-nowrap">${tx.date}${timeLabel ? ` <span class="block text-[10px] theme-muted">${timeLabel}</span>` : ''}</td>
             <td class="py-2 pr-3 whitespace-nowrap">${formatTypeBadge(tx.type)}</td>
             <td class="py-2 pr-3 font-semibold">${tx.note}</td>
             <td class="py-2 pr-3 text-right">${formatPHP(beg)}</td>
@@ -3542,6 +3571,7 @@
       appState.transactions.push({
         id: `tx-${Date.now()}`,
         date,
+        time: getCurrentTimeHHMM(),
         type: 'investment',
         amount,
         category: 'Investment Deployment (P2)',
@@ -3587,6 +3617,7 @@
         appState.transactions.push({
           id: `tx-${Date.now()}`,
           date,
+          time: getCurrentTimeHHMM(),
           type: 'addition',
           amount: proceeds,
           category: 'Realized Gain',
@@ -3632,6 +3663,7 @@
       appState.transactions.push({
         id: `tx-${Date.now()}`,
         date,
+        time: getCurrentTimeHHMM(),
         type: 'addition',
         amount,
         category,
@@ -3698,6 +3730,8 @@
       if (!tx) return;
       document.getElementById('editTxIdInput').value = tx.id;
       document.getElementById('editTxDateInput').value = tx.date;
+      const editTimeEl = document.getElementById('editTxTimeInput');
+      if (editTimeEl) editTimeEl.value = tx.time || '12:00';
       document.getElementById('editTxTypeInput').value = tx.type;
       setCurrencyField('editTxAmountInput', tx.amount);
       document.getElementById('editTxNoteInput').value = tx.note;
@@ -3754,6 +3788,7 @@
       if (!tx) return;
       const type = document.getElementById('editTxTypeInput')?.value || tx.type;
       tx.date = document.getElementById('editTxDateInput')?.value || tx.date;
+      tx.time = document.getElementById('editTxTimeInput')?.value || tx.time || getCurrentTimeHHMM();
       tx.type = type;
       tx.amount = Math.max(0, parsePHPInput(document.getElementById('editTxAmountInput')?.value));
       tx.category = document.getElementById('editTxCategoryInput')?.value || tx.category;
@@ -4012,6 +4047,8 @@
         loadState();
         initPinInputs();
         initCurrencyInputs();
+        const qeTimeEl = document.getElementById('qeTime');
+        if (qeTimeEl) qeTimeEl.value = getCurrentTimeHHMM();
         renderAll();
         updateOneDriveUI();
         if (hasPinConfigured() && !sessionAppUnlocked) {
