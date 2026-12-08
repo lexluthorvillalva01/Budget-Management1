@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Budget 26-27" />
+  <meta name="format-detection" content="telephone=no" />
   <title>Budget Management (2026–2027)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -74,8 +78,37 @@
       color: var(--text-primary);
       margin: 0;
       min-height: 100vh;
+      min-height: -webkit-fill-available;
+      padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
       overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-text-size-adjust: 100%;
       transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    @media (min-width: 1024px) {
+      body {
+        padding-bottom: 0;
+      }
+    }
+
+    /* Prevent iOS Safari from auto-zooming on inputs < 16px */
+    @media (max-width: 768px) {
+      input, select, textarea {
+        font-size: 16px !important;
+      }
+    }
+
+    header.sticky {
+      padding-top: env(safe-area-inset-top);
+    }
+
+    #mobileBottomNav {
+      padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
+    }
+
+    button, select, input, a, label {
+      touch-action: manipulation;
     }
 
     .theme-card {
@@ -182,10 +215,10 @@
     }
   </style>
 </head>
-<body data-theme="slate" class="pb-20 lg:pb-0">
+<body data-theme="slate">
 
   <!-- Toast Notification -->
-  <div id="toastBanner" class="fixed top-4 right-4 z-[80] hidden max-w-sm rounded-xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl border border-slate-700">
+  <div id="toastBanner" class="fixed top-4 right-4 z-[80] hidden max-w-sm rounded-xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-xl border border-slate-700" style="margin-top: env(safe-area-inset-top);">
     <span id="toastText">Saved</span>
   </div>
 
@@ -240,12 +273,17 @@
         </button>
 
         <!-- Hide Balances Toggle -->
-        <button type="button" onclick="toggleHideBalances()" id="hideBalancesBtn" class="rounded-xl border theme-border px-2.5 py-1.5 text-xs font-semibold hover:border-indigo-500" title="Mask / Unmask Peso Amounts">
-          👁️ Show
+        <button type="button" onclick="toggleHideBalances()" id="hideBalancesBtn" class="rounded-xl border theme-border px-2.5 py-1.5 text-xs font-semibold hover:border-indigo-500" title="Mask / Unmask Balances (4-Digit Balance PIN)">
+          🙈 Balances Masked
+        </button>
+
+        <!-- 4-Digit Balance PIN Controls -->
+        <button type="button" onclick="openBalancePinSettings()" id="balancePinStatusBtn" class="rounded-xl border theme-border px-2.5 py-1.5 text-xs font-semibold hover:border-indigo-500" title="Configure 4-Digit Balance Visibility PIN">
+          🛡️ Bal PIN
         </button>
 
         <!-- PIN Lock Controls -->
-        <button type="button" onclick="openPinSettings()" id="pinStatusBtn" class="rounded-xl border theme-border px-2.5 py-1.5 text-xs font-semibold hover:border-indigo-500" title="Configure 6-Digit PIN">
+        <button type="button" onclick="openPinSettings()" id="pinStatusBtn" class="rounded-xl border theme-border px-2.5 py-1.5 text-xs font-semibold hover:border-indigo-500" title="Configure 6-Digit App Lock PIN">
           🔓 Set PIN
         </button>
 
@@ -261,35 +299,54 @@
           <option value="violet">Violet</option>
           <option value="obsidian">Obsidian</option>
         </select>
+      </div>
+    </div>
 
-        <!-- Backup & CSV Export -->
-        <button type="button" onclick="openBackupModal()" class="rounded-xl border theme-border px-2.5 py-1.5 text-xs font-semibold hover:border-indigo-500">
-          Sync &amp; Backup
-        </button>
-        <button type="button" onclick="exportCSV()" class="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-500">
-          Export CSV
-        </button>
+    <!-- Live Firebase & OneDrive Sync Status Strip -->
+    <div id="syncStatusStrip" class="border-t theme-border px-3 py-1.5 sm:px-6" style="background-color: var(--bg-surface-alt);">
+      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div class="flex flex-wrap items-center gap-2">
+          <span id="topFirebaseStatusPill" class="inline-flex items-center gap-1.5 rounded-full border border-slate-300/80 bg-white/80 px-2.5 py-0.5 font-bold text-slate-700">
+            <span id="topFirebaseDot" class="h-2 w-2 rounded-full bg-amber-500"></span>
+            <span id="topFirebaseStatusLabel">Firebase: Ready</span>
+          </span>
+          <span id="topOneDriveStatusPill" class="inline-flex items-center gap-1.5 rounded-full border border-sky-400/50 bg-sky-500/10 px-2.5 py-0.5 font-bold text-sky-800">
+            <span id="topOneDriveDot" class="h-2 w-2 rounded-full bg-sky-500"></span>
+            <span id="topOneDriveStatusLabel">OneDrive (lacvillalva@coa.gov.ph): Ready to Link</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="topSyncLastActivity" class="theme-muted font-medium"></span>
+          <button type="button" onclick="openBackupModal()" class="font-bold text-indigo-600 hover:underline">Manage Sync →</button>
+        </div>
       </div>
     </div>
   </header>
 
-  <!-- Live Firebase & OneDrive Connection / Sync Strip -->
-  <div id="topSyncStatusStrip" class="border-b theme-border" style="background-color: var(--bg-surface-alt);">
-    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-1.5 text-[11px] sm:px-6">
-      <div class="flex flex-wrap items-center gap-2">
-        <span id="topFirebaseStatusPill" class="inline-flex items-center gap-1.5 rounded-full border border-slate-300/80 bg-white/80 px-2.5 py-0.5 font-bold text-slate-700 dark:bg-slate-900/70 dark:text-slate-300">
-          <span id="topFirebaseDot" class="h-2 w-2 rounded-full bg-slate-400"></span>
-          <span id="topFirebaseStatusLabel">Firebase: Ready to Connect</span>
-        </span>
-        <span id="topOneDriveStatusPill" class="inline-flex items-center gap-1.5 rounded-full border border-sky-400/50 bg-sky-500/10 px-2.5 py-0.5 font-bold text-sky-800 dark:text-sky-300">
-          <span id="topOneDriveDot" class="h-2 w-2 rounded-full bg-sky-500"></span>
-          <span id="topOneDriveStatusLabel">OneDrive (lacvillalva@coa.gov.ph): Ready to Link</span>
-        </span>
+  <!-- 4-Digit Balance Visibility PIN Modal -->
+  <div id="balancePinOverlay" class="fixed inset-0 z-[95] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="w-full max-w-xs rounded-2xl bg-slate-900 border border-slate-800 p-6 text-white shadow-2xl">
+      <div class="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-600/20 text-emerald-400 text-lg font-bold">
+        🛡️
       </div>
-      <div class="flex items-center gap-2">
-        <span id="topSyncLastActivity" class="theme-muted font-medium">Local storage active</span>
-        <button type="button" onclick="openBackupModal()" class="font-bold text-indigo-600 hover:underline">
-          Manage Sync →
+      <h2 id="balPinTitle" class="text-center text-base font-extrabold">Enter 4-Digit Balance PIN</h2>
+      <p id="balPinSubtitle" class="mt-1 text-center text-xs text-slate-400">Reveal beginning, ending &amp; account balances.</p>
+
+      <div id="balPinBoxes" class="mt-5 flex justify-center gap-2.5">
+        <input type="password" inputmode="numeric" maxlength="1" class="bal-pin-digit h-12 w-11 rounded-xl border border-slate-700 bg-slate-800 text-center text-lg font-extrabold text-white focus:border-emerald-500 focus:outline-none" />
+        <input type="password" inputmode="numeric" maxlength="1" class="bal-pin-digit h-12 w-11 rounded-xl border border-slate-700 bg-slate-800 text-center text-lg font-extrabold text-white focus:border-emerald-500 focus:outline-none" />
+        <input type="password" inputmode="numeric" maxlength="1" class="bal-pin-digit h-12 w-11 rounded-xl border border-slate-700 bg-slate-800 text-center text-lg font-extrabold text-white focus:border-emerald-500 focus:outline-none" />
+        <input type="password" inputmode="numeric" maxlength="1" class="bal-pin-digit h-12 w-11 rounded-xl border border-slate-700 bg-slate-800 text-center text-lg font-extrabold text-white focus:border-emerald-500 focus:outline-none" />
+      </div>
+
+      <p id="balPinErrorText" class="mt-3 min-h-[1rem] text-center text-xs font-semibold text-rose-400"></p>
+
+      <div class="mt-4 flex flex-col gap-2">
+        <button type="button" onclick="submitBalancePinAction()" id="balPinSubmitBtn" class="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white hover:bg-emerald-500">
+          Reveal Balances
+        </button>
+        <button type="button" onclick="cancelBalancePinOverlay()" class="w-full rounded-xl border border-slate-700 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800">
+          Cancel
         </button>
       </div>
     </div>
@@ -1093,23 +1150,23 @@
   </div>
 
   <!-- Mobile Sticky Bottom Bar -->
-  <nav id="mobileBottomNav" class="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t theme-border py-2 lg:hidden" style="background-color: var(--bg-surface);">
-    <button type="button" onclick="enterWorkspace('dashboard')" class="flex flex-col items-center text-[10px] font-bold">
+  <nav id="mobileBottomNav" class="fixed bottom-0 inset-x-0 z-40 flex items-center justify-around border-t theme-border pt-2 lg:hidden" style="background-color: var(--bg-surface);">
+    <button type="button" onclick="enterWorkspace('dashboard')" class="flex min-h-[44px] min-w-[44px] flex-col items-center justify-center text-[10px] font-bold">
       <span class="text-base">📊</span>Dashboard
     </button>
-    <button type="button" onclick="enterWorkspace('accounts')" class="flex flex-col items-center text-[10px] font-bold">
+    <button type="button" onclick="enterWorkspace('accounts')" class="flex min-h-[44px] min-w-[44px] flex-col items-center justify-center text-[10px] font-bold">
       <span class="text-base">🏦</span>Accounts
     </button>
-    <button type="button" onclick="enterWorkspace('cards')" class="flex flex-col items-center text-[10px] font-bold">
+    <button type="button" onclick="enterWorkspace('cards')" class="flex min-h-[44px] min-w-[44px] flex-col items-center justify-center text-[10px] font-bold">
       <span class="text-base">💳</span>Cards
     </button>
-    <button type="button" onclick="enterWorkspace('investments')" class="flex flex-col items-center text-[10px] font-bold">
+    <button type="button" onclick="enterWorkspace('investments')" class="flex min-h-[44px] min-w-[44px] flex-col items-center justify-center text-[10px] font-bold">
       <span class="text-base">📈</span>Invest
     </button>
-    <button type="button" onclick="enterWorkspace('calculators')" class="flex flex-col items-center text-[10px] font-bold">
+    <button type="button" onclick="enterWorkspace('calculators')" class="flex min-h-[44px] min-w-[44px] flex-col items-center justify-center text-[10px] font-bold">
       <span class="text-base">🧮</span>Calc
     </button>
-    <button type="button" onclick="enterWorkspace('summary')" class="flex flex-col items-center text-[10px] font-bold">
+    <button type="button" onclick="enterWorkspace('summary')" class="flex min-h-[44px] min-w-[44px] flex-col items-center justify-center text-[10px] font-bold">
       <span class="text-base">📉</span>Summary
     </button>
   </nav>
@@ -1521,16 +1578,23 @@
             <button type="button" onclick="linkOneDriveJsonFile()" class="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-500">
               Link &amp; Auto-Save to OneDrive
             </button>
+            <button type="button" id="reconnectOneDriveBtn" onclick="reauthorizeSavedOneDriveHandle()" class="hidden rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500">
+              ⚡ Reconnect Saved OneDrive File
+            </button>
             <button type="button" onclick="loadFromOneDriveJsonFile()" class="rounded-xl border theme-border px-3 py-1.5 text-xs font-semibold hover:border-sky-500">
               Open .JSON from OneDrive
             </button>
             <button type="button" onclick="openOneDrivePortal()" class="rounded-xl border border-sky-500/40 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-500/10">
-              Open OneDrive Web
+              Open COA OneDrive Web
             </button>
             <button type="button" id="unlinkOneDriveBtn" onclick="unlinkOneDriveJsonFile()" class="hidden rounded-xl border border-rose-500/40 px-3 py-1.5 text-xs font-semibold text-rose-600">
               Unlink
             </button>
           </div>
+          <p class="mt-2 text-[10px] theme-muted">
+            Desktop path: <code>C:\Users\63997\OneDrive - coa.gov.ph\lacvillalva_coa_gov_ph_budget_2026_2027.json</code> • Web: <code>coagovph-my.sharepoint.com/my</code>
+          </p>
+        </div>
         </div>
 
         <div class="flex flex-wrap gap-2">
@@ -1554,19 +1618,26 @@
     const CLOUD_CFG_KEY = 'budget_management_cloud_cfg_v1';
     const ONEDRIVE_ACCOUNT_EMAIL = 'lacvillalva@coa.gov.ph';
     const ONEDRIVE_DEFAULT_FILENAME = 'lacvillalva_coa_gov_ph_budget_2026_2027.json';
+    const ONEDRIVE_WEB_URL = 'https://coagovph-my.sharepoint.com/my';
+    const ONEDRIVE_IDB_NAME = 'budget_wealth_onedrive_handles_v1';
+    const ONEDRIVE_IDB_STORE = 'handles';
 
     let scheduleGranularity = 'monthly';
     let sessionAppUnlocked = false;
+    let sessionBalancesRevealed = false;
     let pinMode = 'unlock'; // 'unlock' | 'setup' | 'disable'
+    let balPinMode = 'reveal'; // 'reveal' | 'setup' | 'disable'
     let cloudSyncTimer = null;
     let cloudPollTimer = null;
     let oneDriveFileHandle = null;
+    let oneDriveNeedsPermission = false;
     let oneDriveWriteTimer = null;
 
     const DEFAULT_STATE = {
       theme: 'slate',
-      hideBalances: false,
+      hideBalances: true,
       pinCode: '',
+      balancePinCode: '',
       selectedPeriod: '2026-12',
       updatedAt: 0,
       accountTypes: ['Checking / Payroll', 'High-Yield Savings', 'E-Wallet', 'PSE Brokerage Investment Fund', 'Brokerage', 'Cash on Hand'],
@@ -1634,7 +1705,7 @@
     }
 
     function formatPHP(val, withSign = false) {
-      if (typeof appState !== 'undefined' && appState && appState.hideBalances) {
+      if (typeof appState !== 'undefined' && appState && isBalancesMaskedNow()) {
         return withSign ? '±₱••••••' : '₱••••••';
       }
       const num = Number(val) || 0;
@@ -1776,20 +1847,155 @@
       if (!skipSave) saveState();
     }
 
+    function hasBalancePinConfigured() {
+      return typeof appState.balancePinCode === 'string' && /^\d{4}$/.test(appState.balancePinCode);
+    }
+
+    function isBalancesMaskedNow() {
+      if (hasBalancePinConfigured() && !sessionBalancesRevealed) return true;
+      return Boolean(appState.hideBalances);
+    }
+
     function toggleHideBalances() {
-      appState.hideBalances = !appState.hideBalances;
+      if (isBalancesMaskedNow()) {
+        if (hasBalancePinConfigured() && !sessionBalancesRevealed) {
+          openBalancePinOverlay('reveal');
+          return;
+        }
+        appState.hideBalances = false;
+        sessionBalancesRevealed = true;
+      } else {
+        appState.hideBalances = true;
+        sessionBalancesRevealed = false;
+        showToast('Balances masked for privacy.');
+      }
       saveState();
       renderAll();
     }
 
     function updateHideBalancesUI() {
       const btn = document.getElementById('hideBalancesBtn');
+      const masked = isBalancesMaskedNow();
       if (btn) {
-        btn.textContent = appState.hideBalances ? '🙈 Hidden' : '👁️ Show';
+        btn.textContent = masked ? '🙈 Masked' : '👁️ Visible';
+      }
+      const balPinBtn = document.getElementById('balancePinStatusBtn');
+      if (balPinBtn) {
+        balPinBtn.textContent = hasBalancePinConfigured() ? '🛡️ 4-Pin Active' : '🛡️ Set Bal PIN';
       }
       const pinBtn = document.getElementById('pinStatusBtn');
       if (pinBtn) {
-        pinBtn.textContent = hasPinConfigured() ? '🔒 PIN Active' : '🔓 Set PIN';
+        pinBtn.textContent = hasPinConfigured() ? '🔒 App PIN' : '🔓 Set App PIN';
+      }
+    }
+
+    function initBalancePinInputs() {
+      const inputs = Array.from(document.querySelectorAll('.bal-pin-digit'));
+      inputs.forEach((inp, idx) => {
+        inp.addEventListener('input', () => {
+          inp.value = inp.value.replace(/\D/g, '').slice(0, 1);
+          if (inp.value && idx < inputs.length - 1) {
+            inputs[idx + 1].focus();
+          }
+        });
+        inp.addEventListener('keydown', (e) => {
+          if (e.key === 'Backspace' && !inp.value && idx > 0) {
+            inputs[idx - 1].focus();
+          } else if (e.key === 'Enter') {
+            submitBalancePinAction();
+          }
+        });
+      });
+    }
+
+    function getEnteredBalancePin() {
+      return Array.from(document.querySelectorAll('.bal-pin-digit')).map(i => i.value).join('');
+    }
+
+    function clearBalancePinInputs() {
+      const inputs = Array.from(document.querySelectorAll('.bal-pin-digit'));
+      inputs.forEach(i => { i.value = ''; });
+      const err = document.getElementById('balPinErrorText');
+      if (err) err.textContent = '';
+      if (inputs[0]) setTimeout(() => inputs[0].focus(), 50);
+    }
+
+    function openBalancePinOverlay(mode = 'reveal') {
+      balPinMode = mode;
+      const overlay = document.getElementById('balancePinOverlay');
+      const title = document.getElementById('balPinTitle');
+      const sub = document.getElementById('balPinSubtitle');
+      const btn = document.getElementById('balPinSubmitBtn');
+
+      if (mode === 'setup') {
+        title.textContent = 'Create 4-Digit Balance PIN';
+        sub.textContent = 'Keep beginning, ending & account balances hidden at work or outside.';
+        btn.textContent = 'Save 4-Digit Balance PIN';
+      } else if (mode === 'disable') {
+        title.textContent = 'Confirm 4-Digit Balance PIN';
+        sub.textContent = 'Enter your current 4-digit Balance PIN to remove it.';
+        btn.textContent = 'Remove Balance PIN';
+      } else {
+        title.textContent = 'Enter 4-Digit Balance PIN';
+        sub.textContent = 'Unmask beginning, ending & account balances for this session.';
+        btn.textContent = 'Reveal Balances';
+      }
+
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+      clearBalancePinInputs();
+    }
+
+    function cancelBalancePinOverlay() {
+      const overlay = document.getElementById('balancePinOverlay');
+      overlay.classList.add('hidden');
+      overlay.classList.remove('flex');
+    }
+
+    function openBalancePinSettings() {
+      if (hasBalancePinConfigured()) {
+        openBalancePinOverlay('disable');
+      } else {
+        openBalancePinOverlay('setup');
+      }
+    }
+
+    function submitBalancePinAction() {
+      const code = getEnteredBalancePin();
+      const err = document.getElementById('balPinErrorText');
+      if (!/^\d{4}$/.test(code)) {
+        err.textContent = 'Please enter all 4 digits.';
+        return;
+      }
+
+      if (balPinMode === 'setup') {
+        appState.balancePinCode = code;
+        appState.hideBalances = true;
+        sessionBalancesRevealed = false;
+        saveState();
+        cancelBalancePinOverlay();
+        renderAll();
+        showToast('4-Digit Balance PIN enabled & balances masked.');
+      } else if (balPinMode === 'disable') {
+        if (code !== appState.balancePinCode) {
+          err.textContent = 'Incorrect 4-digit Balance PIN.';
+          return;
+        }
+        appState.balancePinCode = '';
+        saveState();
+        cancelBalancePinOverlay();
+        renderAll();
+        showToast('4-Digit Balance PIN removed.');
+      } else {
+        if (code !== appState.balancePinCode) {
+          err.textContent = 'Incorrect 4-digit Balance PIN.';
+          return;
+        }
+        sessionBalancesRevealed = true;
+        appState.hideBalances = false;
+        cancelBalancePinOverlay();
+        renderAll();
+        showToast('Balances revealed for this session.');
       }
     }
 
@@ -2347,30 +2553,175 @@
     }
 
     /* ==================== BACKUP & CSV EXPORT ==================== */
+    function openOneDriveHandleDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) return reject(new Error('IndexedDB unavailable'));
+        const req = indexedDB.open(ONEDRIVE_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(ONEDRIVE_IDB_STORE)) {
+            db.createObjectStore(ONEDRIVE_IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function saveOneDriveHandleToIDB(handle) {
+      try {
+        const db = await openOneDriveHandleDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(ONEDRIVE_IDB_STORE, 'readwrite');
+          tx.objectStore(ONEDRIVE_IDB_STORE).put(handle, 'primary_json');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {
+        console.warn('Could not persist OneDrive handle:', e);
+      }
+    }
+
+    async function loadOneDriveHandleFromIDB() {
+      try {
+        const db = await openOneDriveHandleDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(ONEDRIVE_IDB_STORE, 'readonly');
+          const req = tx.objectStore(ONEDRIVE_IDB_STORE).get('primary_json');
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function clearOneDriveHandleFromIDB() {
+      try {
+        const db = await openOneDriveHandleDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(ONEDRIVE_IDB_STORE, 'readwrite');
+          tx.objectStore(ONEDRIVE_IDB_STORE).delete('primary_json');
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {
+        console.warn('Could not clear OneDrive handle:', e);
+      }
+    }
+
+    async function restoreSavedOneDriveHandleOnBoot() {
+      const savedHandle = await loadOneDriveHandleFromIDB();
+      if (!savedHandle) return;
+      oneDriveFileHandle = savedHandle;
+      try {
+        if (typeof savedHandle.queryPermission === 'function') {
+          const perm = await savedHandle.queryPermission({ mode: 'readwrite' });
+          if (perm === 'granted') {
+            oneDriveNeedsPermission = false;
+            updateOneDriveUI();
+            await syncWithLinkedOneDriveOnBoot();
+            return;
+          }
+        }
+        oneDriveNeedsPermission = true;
+        updateOneDriveUI();
+      } catch (err) {
+        oneDriveNeedsPermission = true;
+        updateOneDriveUI();
+      }
+    }
+
+    async function syncWithLinkedOneDriveOnBoot() {
+      if (!oneDriveFileHandle || oneDriveNeedsPermission) return;
+      try {
+        const file = await oneDriveFileHandle.getFile();
+        const text = await file.text();
+        if (text && text.trim()) {
+          const remote = JSON.parse(text);
+          const fileTs = Number(remote.updatedAt) || 0;
+          const localTs = Number(appState.updatedAt) || 0;
+          if (fileTs > localTs) {
+            appState = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...remote };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            renderAll();
+            scheduleCloudPush();
+            return;
+          }
+        }
+        await writeStateToOneDriveHandle(true);
+      } catch (err) {
+        console.warn('Boot OneDrive sync skipped:', err);
+      }
+    }
+
+    async function reauthorizeSavedOneDriveHandle() {
+      if (!oneDriveFileHandle) {
+        await linkOneDriveJsonFile();
+        return;
+      }
+      try {
+        if (typeof oneDriveFileHandle.requestPermission === 'function') {
+          const perm = await oneDriveFileHandle.requestPermission({ mode: 'readwrite' });
+          if (perm === 'granted') {
+            oneDriveNeedsPermission = false;
+            updateOneDriveUI();
+            await syncWithLinkedOneDriveOnBoot();
+            showToast(`Reconnected ${oneDriveFileHandle.name} (${ONEDRIVE_ACCOUNT_EMAIL}).`);
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn('Reauthorize OneDrive error:', err);
+      }
+      await linkOneDriveJsonFile();
+    }
+
     function updateOneDriveUI() {
       const statusEl = document.getElementById('oneDriveStatusText');
       const unlinkBtn = document.getElementById('unlinkOneDriveBtn');
+      const reconnBtn = document.getElementById('reconnectOneDriveBtn');
       const odPill = document.getElementById('topOneDriveStatusPill');
       const odDot = document.getElementById('topOneDriveDot');
       const odLabel = document.getElementById('topOneDriveStatusLabel');
 
+      const hasHandle = Boolean(oneDriveFileHandle);
+      const activeWrite = hasHandle && !oneDriveNeedsPermission;
+
       if (statusEl) {
-        statusEl.textContent = oneDriveFileHandle
-          ? `Linked & auto-saving to: ${oneDriveFileHandle.name} (${ONEDRIVE_ACCOUNT_EMAIL})`
-          : `Ready to link: ${ONEDRIVE_DEFAULT_FILENAME} (${ONEDRIVE_ACCOUNT_EMAIL})`;
+        if (activeWrite) {
+          statusEl.textContent = `Linked & auto-saving to: ${oneDriveFileHandle.name} (${ONEDRIVE_ACCOUNT_EMAIL})`;
+        } else if (hasHandle && oneDriveNeedsPermission) {
+          statusEl.textContent = `Saved handle: ${oneDriveFileHandle.name} — click anywhere or "Reconnect" to resume auto-save`;
+        } else {
+          statusEl.textContent = `Ready to link: ${ONEDRIVE_DEFAULT_FILENAME} (${ONEDRIVE_ACCOUNT_EMAIL})`;
+        }
       }
       if (unlinkBtn) {
-        unlinkBtn.classList.toggle('hidden', !oneDriveFileHandle);
+        unlinkBtn.classList.toggle('hidden', !hasHandle);
+      }
+      if (reconnBtn) {
+        reconnBtn.classList.toggle('hidden', !(hasHandle && oneDriveNeedsPermission));
       }
       if (odPill && odDot && odLabel) {
-        if (oneDriveFileHandle) {
+        if (activeWrite) {
           odPill.className = 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300';
           odDot.className = 'h-2 w-2 rounded-full bg-emerald-500 animate-pulse';
           odLabel.textContent = `OneDrive (${ONEDRIVE_ACCOUNT_EMAIL}): Linked & Auto-Saving`;
+          odPill.onclick = null;
+          odPill.style.cursor = 'default';
+        } else if (hasHandle && oneDriveNeedsPermission) {
+          odPill.className = 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/50 bg-amber-500/15 px-2.5 py-0.5 font-bold text-amber-800 dark:text-amber-300';
+          odDot.className = 'h-2 w-2 rounded-full bg-amber-500 animate-pulse';
+          odLabel.textContent = `OneDrive (${ONEDRIVE_ACCOUNT_EMAIL}): Tap to Resume Auto-Save`;
+          odPill.onclick = () => reauthorizeSavedOneDriveHandle();
+          odPill.style.cursor = 'pointer';
         } else {
           odPill.className = 'inline-flex items-center gap-1.5 rounded-full border border-sky-400/50 bg-sky-500/10 px-2.5 py-0.5 font-bold text-sky-800 dark:text-sky-300';
           odDot.className = 'h-2 w-2 rounded-full bg-sky-500';
           odLabel.textContent = `OneDrive (${ONEDRIVE_ACCOUNT_EMAIL}): Ready to Link`;
+          odPill.onclick = () => linkOneDriveJsonFile();
+          odPill.style.cursor = 'pointer';
         }
       }
       updateCloudSyncUI();
@@ -2378,30 +2729,34 @@
 
     function openOneDrivePortal() {
       try {
-        window.open('https://onedrive.live.com/', '_blank', 'noopener,noreferrer');
+        window.open(ONEDRIVE_WEB_URL, '_blank', 'noopener,noreferrer');
       } catch (e) {
-        window.location.href = 'https://onedrive.live.com/';
+        window.location.href = ONEDRIVE_WEB_URL;
       }
     }
 
-    async function writeStateToOneDriveHandle() {
-      if (!oneDriveFileHandle || typeof oneDriveFileHandle.createWritable !== 'function') return;
+    async function writeStateToOneDriveHandle(silent = false) {
+      if (!oneDriveFileHandle || oneDriveNeedsPermission || typeof oneDriveFileHandle.createWritable !== 'function') return;
       try {
         const writable = await oneDriveFileHandle.createWritable();
         await writable.write(JSON.stringify(appState, null, 2));
         await writable.close();
         updateOneDriveUI();
-        showToast(`Synced JSON directly to ${oneDriveFileHandle.name} (${ONEDRIVE_ACCOUNT_EMAIL}).`);
+        if (!silent) {
+          showToast(`Synced JSON directly to ${oneDriveFileHandle.name} (${ONEDRIVE_ACCOUNT_EMAIL}).`);
+        }
       } catch (err) {
         console.warn('OneDrive write skipped or permission needed:', err);
+        oneDriveNeedsPermission = true;
+        updateOneDriveUI();
       }
     }
 
     function scheduleOneDriveWrite() {
-      if (!oneDriveFileHandle) return;
+      if (!oneDriveFileHandle || oneDriveNeedsPermission) return;
       clearTimeout(oneDriveWriteTimer);
       oneDriveWriteTimer = setTimeout(() => {
-        writeStateToOneDriveHandle();
+        writeStateToOneDriveHandle(false);
       }, 300);
     }
 
@@ -2416,11 +2771,13 @@
             }]
           });
           oneDriveFileHandle = handle;
+          oneDriveNeedsPermission = false;
+          await saveOneDriveHandleToIDB(handle);
           updateOneDriveUI();
-          await writeStateToOneDriveHandle();
+          await writeStateToOneDriveHandle(false);
         } else {
           downloadJSONBackup();
-          showToast(`Downloaded ${ONEDRIVE_DEFAULT_FILENAME} — save/move it into your OneDrive (${ONEDRIVE_ACCOUNT_EMAIL}) folder.`);
+          showToast(`Downloaded ${ONEDRIVE_DEFAULT_FILENAME} — save/move it into C:\\Users\\63997\\OneDrive - coa.gov.ph.`);
         }
       } catch (err) {
         if (err && err.name !== 'AbortError') {
@@ -2440,6 +2797,8 @@
             multiple: false
           });
           oneDriveFileHandle = handle;
+          oneDriveNeedsPermission = false;
+          await saveOneDriveHandleToIDB(handle);
           const file = await handle.getFile();
           const text = await file.text();
           const parsed = JSON.parse(text);
@@ -2447,7 +2806,7 @@
           saveState(false);
           updateOneDriveUI();
           renderAll();
-          showToast(`Loaded & linked ${handle.name} for ${ONEDRIVE_ACCOUNT_EMAIL}.`);
+          showToast(`Loaded & permanently linked ${handle.name} for ${ONEDRIVE_ACCOUNT_EMAIL}.`);
         } else {
           showToast('Use "Restore from .JSON" below to pick your OneDrive JSON file.');
         }
@@ -2458,8 +2817,10 @@
       }
     }
 
-    function unlinkOneDriveJsonFile() {
+    async function unlinkOneDriveJsonFile() {
       oneDriveFileHandle = null;
+      oneDriveNeedsPermission = false;
+      await clearOneDriveHandleFromIDB();
       updateOneDriveUI();
       showToast('Unlinked OneDrive live file handle.');
     }
@@ -4046,12 +4407,18 @@
     window.addEventListener('DOMContentLoaded', () => {
       try {
         loadState();
+        if (hasBalancePinConfigured()) {
+          appState.hideBalances = true;
+          sessionBalancesRevealed = false;
+        }
         initPinInputs();
+        initBalancePinInputs();
         initCurrencyInputs();
         const qeTimeEl = document.getElementById('qeTime');
         if (qeTimeEl) qeTimeEl.value = getCurrentTimeHHMM();
         renderAll();
         updateOneDriveUI();
+        restoreSavedOneDriveHandleOnBoot();
         if (hasPinConfigured() && !sessionAppUnlocked) {
           openPinLockScreen('unlock');
         }
@@ -4064,6 +4431,12 @@
         console.error('Initialization error:', err);
       }
     });
+
+    document.addEventListener('pointerdown', () => {
+      if (oneDriveFileHandle && oneDriveNeedsPermission) {
+        reauthorizeSavedOneDriveHandle();
+      }
+    }, { passive: true });
 
     window.addEventListener('focus', () => {
       const cfg = getCloudConfig();
