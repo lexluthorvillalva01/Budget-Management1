@@ -2512,6 +2512,7 @@
           if (remoteTs > localTs) {
             appState = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...remote };
             localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            scheduleOneDriveWrite();
             renderAll();
             if (!silent) showToast('Synced latest state from Firebase Cloud.');
           } else if (localTs > remoteTs) {
