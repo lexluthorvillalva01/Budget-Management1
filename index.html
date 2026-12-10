@@ -1701,6 +1701,8 @@
   <script>
     const STORAGE_KEY = 'budget_management_2026_2027_state_v1';
     const CLOUD_CFG_KEY = 'budget_management_cloud_cfg_v1';
+    const DEFAULT_FIREBASE_DB_URL = 'https://labudgetmanagement-default-rtdb.firebaseio.com/';
+    const DEFAULT_FIREBASE_SYNC_KEY = 'la-budget-2026-2027';
     const ONEDRIVE_ACCOUNT_EMAIL = 'lacvillalva@coa.gov.ph';
     const ONEDRIVE_DEFAULT_FILENAME = 'lacvillalva_coa_gov_ph_budget_2026_2027.json';
     const ONEDRIVE_WEB_URL = 'https://coagovph-my.sharepoint.com/my';
@@ -2599,14 +2601,14 @@
       try {
         const stored = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || '{}');
         return {
-          dbUrl: stored.dbUrl || '',
-          syncKey: stored.syncKey || 'lacvillalva_coa_gov_ph_2027',
+          dbUrl: stored.dbUrl !== undefined ? stored.dbUrl : DEFAULT_FIREBASE_DB_URL,
+          syncKey: stored.syncKey !== undefined ? stored.syncKey : DEFAULT_FIREBASE_SYNC_KEY,
           oneDriveAccount: stored.oneDriveAccount || ONEDRIVE_ACCOUNT_EMAIL
         };
       } catch {
         return {
-          dbUrl: '',
-          syncKey: 'lacvillalva_coa_gov_ph_2027',
+          dbUrl: DEFAULT_FIREBASE_DB_URL,
+          syncKey: DEFAULT_FIREBASE_SYNC_KEY,
           oneDriveAccount: ONEDRIVE_ACCOUNT_EMAIL
         };
       }
@@ -3385,7 +3387,7 @@
     function disconnectCloudSync() {
       clearInterval(cloudPollTimer);
       cloudPollTimer = null;
-      localStorage.removeItem(CLOUD_CFG_KEY);
+      localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({ dbUrl: '', syncKey: '' }));
       const urlInp = document.getElementById('fbDbUrlInput');
       const keyInp = document.getElementById('fbSyncKeyInput');
       if (urlInp) urlInp.value = '';
