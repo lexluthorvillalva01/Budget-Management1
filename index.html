@@ -9,6 +9,7 @@
   <meta name="format-detection" content="telephone=no" />
   <title>Budget Management (2026–2027)</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -272,6 +273,11 @@
           ☁️ Auto-Sync Ready
         </button>
 
+        <!-- Gmail Backup & Restore Prompt Button -->
+        <button type="button" onclick="openGmailBackupModal('exit')" id="headerGmailBackupBtn" class="rounded-full border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-500/20" title="Download JSON & Email to lexluthorvillalva@gmail.com (!Budget Management - JSON)">
+          ✉️ Gmail Backup
+        </button>
+
         <!-- Hide Balances Toggle -->
         <button type="button" onclick="toggleHideBalances()" id="hideBalancesBtn" class="rounded-xl border theme-border px-2.5 py-1.5 text-xs font-semibold hover:border-indigo-500" title="Mask / Unmask Balances (4-Digit Balance PIN)">
           🙈 Balances Masked
@@ -317,11 +323,90 @@
         </div>
         <div class="flex items-center gap-2">
           <span id="topSyncLastActivity" class="theme-muted font-medium"></span>
+          <button type="button" onclick="openGmailBackupModal('startup')" class="font-bold text-rose-600 hover:underline">Gmail Label (!Budget Management - JSON)</button>
+          <span class="theme-muted">•</span>
           <button type="button" onclick="openBackupModal()" class="font-bold text-indigo-600 hover:underline">Manage Sync →</button>
         </div>
       </div>
     </div>
   </header>
+
+  <!-- Gmail Backup & Restore Prompt Modal (lexluthorvillalva@gmail.com | Label: !Budget Management - JSON) -->
+  <div id="gmailWorkflowModal" class="modal-backdrop">
+    <div class="theme-card w-full max-w-md p-5 shadow-2xl">
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-2.5">
+          <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-500/15 text-lg font-bold text-rose-600">✉️</span>
+          <div>
+            <h3 id="gmailModalTitle" class="text-base font-extrabold">Gmail JSON Backup &amp; Restore</h3>
+            <p class="text-[11px] font-semibold text-rose-600">lexluthorvillalva@gmail.com • Label: !Budget Management - JSON</p>
+          </div>
+        </div>
+        <button type="button" onclick="dismissGmailModal()" class="text-sm font-bold theme-muted hover:text-rose-600">✕</button>
+      </div>
+
+      <p id="gmailModalDesc" class="mt-3 text-xs theme-muted leading-relaxed">
+        Upload the latest <code>.json</code> backup from your <strong>!Budget Management - JSON</strong> Gmail label so this device has your newest balances and transactions.
+      </p>
+
+      <!-- Startup Upload Section -->
+      <div id="gmailStartupSection" class="mt-4 space-y-2.5 rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-3.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="text-xs font-extrabold text-indigo-700">1. Auto-Fetch / Restore Latest .JSON from Gmail Label</div>
+          <span id="gmailApiAuthBadge" class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700">API Not Connected</span>
+        </div>
+        <p class="text-[11px] theme-muted">
+          Connect your Google OAuth Client ID once to pull &amp; upload <code>.json</code> attachments directly to <strong>!Budget Management - JSON</strong> without downloading files manually, or use manual upload below:
+        </p>
+
+        <div class="space-y-2 rounded-xl border theme-border bg-white/70 p-2.5 dark:bg-slate-900/50">
+          <label class="block text-[10px] font-bold uppercase theme-muted">Google OAuth Web Client ID (for Direct Gmail Upload/Fetch)</label>
+          <div class="flex gap-1.5">
+            <input type="text" id="gmailOAuthClientIdInput" placeholder="1234567890-xxxx.apps.googleusercontent.com" class="theme-input !py-1.5 !text-xs" />
+            <button type="button" onclick="saveGmailOAuthClientId()" class="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-bold text-white hover:bg-slate-700">Save</button>
+          </div>
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <button type="button" onclick="connectGmailApiAndFetchLatest()" class="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500">
+              ⚡ Auto-Fetch Latest .JSON from Gmail
+            </button>
+            <button type="button" onclick="autoUploadJsonToGmailDirect()" class="rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-500">
+              ☁️ Auto-Upload .JSON to Gmail Now
+            </button>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button type="button" onclick="openGmailLabelFolder()" class="rounded-xl border border-rose-500/40 bg-white px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50">
+            ↗ Open Gmail Label (!Budget Management - JSON)
+          </button>
+          <label class="cursor-pointer rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-500">
+            ⬆ Upload Manual .JSON File
+            <input type="file" accept=".json" onchange="handleGmailJsonUpload(event)" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Exit / Close Backup Section -->
+      <div id="gmailExitSection" class="mt-3 space-y-2.5 rounded-2xl border border-rose-500/30 bg-rose-500/5 p-3.5">
+        <div class="text-xs font-extrabold text-rose-700">2. Backup &amp; Send .JSON Before Closing</div>
+        <p class="text-[11px] theme-muted">
+          If Google OAuth Client ID is connected above, clicking <strong>Auto-Upload .JSON to Gmail Now</strong> attaches and sends the file automatically. Otherwise, use the fallback download + compose button below:
+        </p>
+        <div class="flex flex-wrap gap-2 pt-1">
+          <button type="button" onclick="triggerGmailBackupAndCompose()" class="w-full rounded-xl border border-rose-500/40 bg-white px-4 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50">
+            ⬇ Fallback: Download .JSON &amp; Open Gmail Compose
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-4 flex items-center justify-between">
+        <span id="gmailDirtyStatusText" class="text-[11px] font-semibold theme-muted">All changes backed up</span>
+        <button type="button" onclick="dismissGmailModal()" class="rounded-xl border theme-border px-3.5 py-1.5 text-xs font-semibold">
+          Continue to System →
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- 4-Digit Balance Visibility PIN Modal -->
   <div id="balancePinOverlay" class="fixed inset-0 z-[95] hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
@@ -1619,12 +1704,21 @@
     const ONEDRIVE_ACCOUNT_EMAIL = 'lacvillalva@coa.gov.ph';
     const ONEDRIVE_DEFAULT_FILENAME = 'lacvillalva_coa_gov_ph_budget_2026_2027.json';
     const ONEDRIVE_WEB_URL = 'https://coagovph-my.sharepoint.com/my';
+    const GMAIL_BACKUP_EMAIL = 'lexluthorvillalva@gmail.com';
+    const GMAIL_BACKUP_LABEL = '!Budget Management - JSON';
+    const GMAIL_CLIENT_ID_KEY = 'budget_management_gmail_client_id_v1';
+    const DEFAULT_GMAIL_CLIENT_ID = '1091398346996-ppss0qneh5e9epuo5osji7kh29had2kn.apps.googleusercontent.com';
     const ONEDRIVE_IDB_NAME = 'budget_wealth_onedrive_handles_v1';
     const ONEDRIVE_IDB_STORE = 'handles';
+
+    let gmailAccessToken = null;
+    let gmailTokenExpiry = 0;
 
     let scheduleGranularity = 'monthly';
     let sessionAppUnlocked = false;
     let sessionBalancesRevealed = false;
+    let hasUnsavedGmailBackup = false;
+    let gmailStartupPromptShown = false;
     let pinMode = 'unlock'; // 'unlock' | 'setup' | 'disable'
     let balPinMode = 'reveal'; // 'reveal' | 'setup' | 'disable'
     let cloudSyncTimer = null;
@@ -1632,6 +1726,19 @@
     let oneDriveFileHandle = null;
     let oneDriveNeedsPermission = false;
     let oneDriveWriteTimer = null;
+    let toastTimer = null;
+
+    function showToast(message) {
+      const banner = document.getElementById('toastBanner');
+      const textEl = document.getElementById('toastText');
+      if (!banner || !textEl) return;
+      textEl.textContent = String(message || '');
+      banner.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 3600);
+    }
 
     const DEFAULT_STATE = {
       theme: 'slate',
@@ -1827,6 +1934,7 @@
       try {
         appState.updatedAt = Date.now();
         localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+        markGmailBackupNeeded();
         if (!skipCloudPush) {
           scheduleCloudPush();
         }
@@ -1834,6 +1942,375 @@
       } catch (e) {
         console.warn('Could not persist state:', e);
       }
+    }
+
+    /* ==================== GMAIL BACKUP & RESTORE WORKFLOW ==================== */
+    function markGmailBackupNeeded() {
+      hasUnsavedGmailBackup = true;
+      updateGmailBackupIndicator();
+    }
+
+    function updateGmailBackupIndicator() {
+      const btn = document.getElementById('headerGmailBackupBtn');
+      const statusEl = document.getElementById('gmailDirtyStatusText');
+      if (btn) {
+        btn.textContent = hasUnsavedGmailBackup ? '✉️ Backup Needed!' : '✉️ Gmail Backup';
+      }
+      if (statusEl) {
+        statusEl.textContent = hasUnsavedGmailBackup
+          ? '⚠️ Unbacked-up changes detected — send to Gmail before closing'
+          : '✅ Latest JSON backed up';
+      }
+      const badge = document.getElementById('gmailApiAuthBadge');
+      const clientId = getSavedGmailClientId();
+      if (badge) {
+        if (gmailAccessToken && Date.now() < gmailTokenExpiry) {
+          badge.className = 'rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700';
+          badge.textContent = '🟢 Gmail API Connected';
+        } else if (clientId) {
+          badge.className = 'rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-800';
+          badge.textContent = 'Client ID Saved (Tap to Sign In)';
+        } else {
+          badge.className = 'rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700';
+          badge.textContent = 'API Client ID Needed';
+        }
+      }
+    }
+
+    function getSavedGmailClientId() {
+      const stored = (localStorage.getItem(GMAIL_CLIENT_ID_KEY) || '').trim();
+      if (stored) return stored;
+      if (DEFAULT_GMAIL_CLIENT_ID && !DEFAULT_GMAIL_CLIENT_ID.startsWith('YOUR_GOOGLE_OAUTH')) {
+        return DEFAULT_GMAIL_CLIENT_ID.trim();
+      }
+      return '';
+    }
+
+    function saveGmailOAuthClientId() {
+      const val = (document.getElementById('gmailOAuthClientIdInput')?.value || '').trim();
+      if (!val) {
+        showToast('Paste your Google OAuth Web Client ID first.');
+        return;
+      }
+      localStorage.setItem(GMAIL_CLIENT_ID_KEY, val);
+      updateGmailBackupIndicator();
+      showToast('Saved Google OAuth Client ID.');
+    }
+
+    function requestGmailAccessToken(promptMode = '') {
+      return new Promise((resolve, reject) => {
+        const clientId = getSavedGmailClientId();
+        if (!clientId) {
+          return reject(new Error('NO_CLIENT_ID'));
+        }
+        if (gmailAccessToken && Date.now() < gmailTokenExpiry - 30000) {
+          return resolve(gmailAccessToken);
+        }
+        if (!window.google || !google.accounts || !google.accounts.oauth2) {
+          return reject(new Error('Google Identity Services script still loading. Try again in 2 seconds.'));
+        }
+        const tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: clientId,
+          scope: 'https://www.googleapis.com/auth/gmail.modify https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.labels',
+          hint: GMAIL_BACKUP_EMAIL,
+          callback: (resp) => {
+            if (resp && resp.access_token) {
+              gmailAccessToken = resp.access_token;
+              gmailTokenExpiry = Date.now() + (Number(resp.expires_in) || 3500) * 1000;
+              updateGmailBackupIndicator();
+              resolve(gmailAccessToken);
+            } else {
+              reject(new Error((resp && resp.error) || 'Authorization cancelled'));
+            }
+          }
+        });
+        tokenClient.requestAccessToken({ prompt: promptMode });
+      });
+    }
+
+    async function ensureGmailLabelId(token) {
+      const listRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!listRes.ok) throw new Error(`Failed to list Gmail labels (${listRes.status})`);
+      const listData = await listRes.json();
+      const existing = (listData.labels || []).find(l => l.name === GMAIL_BACKUP_LABEL);
+      if (existing) return existing.id;
+
+      const createRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/labels', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          name: GMAIL_BACKUP_LABEL,
+          labelListVisibility: 'labelShow',
+          messageListVisibility: 'show'
+        })
+      });
+      if (!createRes.ok) throw new Error(`Failed to create Gmail label (${createRes.status})`);
+      const created = await createRes.json();
+      return created.id;
+    }
+
+    function encodeUtf8ToBase64Url(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function encodeUtf8ToBase64Standard(str) {
+      const bytes = new TextEncoder().encode(str);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin);
+    }
+
+    function decodeBase64UrlToUtf8(b64url) {
+      const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new TextDecoder().decode(bytes);
+    }
+
+    async function autoUploadJsonToGmailDirect(silent = false) {
+      try {
+        const token = await requestGmailAccessToken('');
+        const labelId = await ensureGmailLabelId(token);
+
+        const stamp = new Date().toLocaleString('en-PH', {
+          year: 'numeric',
+          month: 'short',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        const subject = `[${GMAIL_BACKUP_LABEL}] Budget Management JSON Backup - ${stamp}`;
+        const jsonString = JSON.stringify(appState, null, 2);
+        const jsonBase64 = encodeUtf8ToBase64Standard(jsonString).replace(/(.{76})/g, '$1\r\n');
+        const boundary = `bm_boundary_${Date.now()}`;
+
+        const mimeMessage = [
+          `To: ${GMAIL_BACKUP_EMAIL}`,
+          `Subject: ${subject}`,
+          'MIME-Version: 1.0',
+          `Content-Type: multipart/mixed; boundary="${boundary}"`,
+          '',
+          `--${boundary}`,
+          'Content-Type: text/plain; charset="UTF-8"',
+          '',
+          `Automated Budget Management (2026-2027) JSON backup saved on ${stamp}.`,
+          '',
+          `--${boundary}`,
+          `Content-Type: application/json; name="${ONEDRIVE_DEFAULT_FILENAME}"`,
+          'Content-Transfer-Encoding: base64',
+          `Content-Disposition: attachment; filename="${ONEDRIVE_DEFAULT_FILENAME}"`,
+          '',
+          jsonBase64,
+          `--${boundary}--`
+        ].join('\r\n');
+
+        const raw = encodeUtf8ToBase64Url(mimeMessage);
+        const sendRes = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ raw })
+        });
+        if (!sendRes.ok) throw new Error(`Gmail send failed (${sendRes.status})`);
+        const sentMsg = await sendRes.json();
+
+        if (sentMsg && sentMsg.id && labelId) {
+          await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${sentMsg.id}/modify`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ addLabelIds: [labelId] })
+          });
+        }
+
+        hasUnsavedGmailBackup = false;
+        updateGmailBackupIndicator();
+        dismissGmailModal();
+        if (!silent) {
+          showToast(`✅ Automatically uploaded ${ONEDRIVE_DEFAULT_FILENAME} to ${GMAIL_BACKUP_EMAIL} (${GMAIL_BACKUP_LABEL})!`);
+        }
+        return true;
+      } catch (err) {
+        if (err && err.message === 'NO_CLIENT_ID') {
+          showToast('Paste your Google OAuth Web Client ID in the Gmail popup first (1-time setup).');
+          openGmailBackupModal('startup');
+        } else {
+          console.warn('Direct Gmail upload error:', err);
+          showToast(`Gmail auto-upload failed: ${err.message || err}`);
+        }
+        return false;
+      }
+    }
+
+    function findJsonAttachmentPart(payload) {
+      if (!payload) return null;
+      if (payload.filename && payload.filename.toLowerCase().endsWith('.json') && payload.body && payload.body.attachmentId) {
+        return payload;
+      }
+      if (Array.isArray(payload.parts)) {
+        for (const p of payload.parts) {
+          const found = findJsonAttachmentPart(p);
+          if (found) return found;
+        }
+      }
+      return null;
+    }
+
+    async function connectGmailApiAndFetchLatest() {
+      try {
+        const token = await requestGmailAccessToken('');
+        const labelId = await ensureGmailLabelId(token);
+        const listRes = await fetch(
+          `https://gmail.googleapis.com/gmail/v1/users/me/messages?labelIds=${encodeURIComponent(labelId)}&maxResults=5`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        if (!listRes.ok) throw new Error(`Failed to search label (${listRes.status})`);
+        const listData = await listRes.json();
+        const messages = listData.messages || [];
+        if (!messages.length) {
+          showToast(`No backup messages found under "${GMAIL_BACKUP_LABEL}" yet.`);
+          return;
+        }
+
+        for (const m of messages) {
+          const msgRes = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}`, {
+            headers: { Authorization: `Bearer ${token}` }
+          });
+          if (!msgRes.ok) continue;
+          const msgData = await msgRes.json();
+          const part = findJsonAttachmentPart(msgData.payload);
+          if (part && part.body && part.body.attachmentId) {
+            const attRes = await fetch(
+              `https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}/attachments/${part.body.attachmentId}`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            );
+            if (!attRes.ok) continue;
+            const attData = await attRes.json();
+            if (attData && attData.data) {
+              const jsonText = decodeBase64UrlToUtf8(attData.data);
+              const parsed = JSON.parse(jsonText);
+              appState = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...parsed };
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+              hasUnsavedGmailBackup = false;
+              updateGmailBackupIndicator();
+              scheduleCloudPush();
+              scheduleOneDriveWrite();
+              renderAll();
+              dismissGmailModal();
+              showToast(`✅ Auto-loaded latest "${part.filename}" from ${GMAIL_BACKUP_LABEL}!`);
+              return;
+            }
+          }
+        }
+        showToast(`No .json attachment found in recent "${GMAIL_BACKUP_LABEL}" emails.`);
+      } catch (err) {
+        if (err && err.message === 'NO_CLIENT_ID') {
+          showToast('Paste your Google OAuth Web Client ID first (1-time setup).');
+        } else {
+          console.warn('Gmail auto-fetch error:', err);
+          showToast(`Gmail fetch error: ${err.message || err}`);
+        }
+      }
+    }
+
+    function openGmailBackupModal(mode = 'startup') {
+      const modal = document.getElementById('gmailWorkflowModal');
+      const title = document.getElementById('gmailModalTitle');
+      const desc = document.getElementById('gmailModalDesc');
+      const clientInp = document.getElementById('gmailOAuthClientIdInput');
+      if (clientInp) clientInp.value = getSavedGmailClientId();
+      if (!modal) return;
+
+      if (mode === 'exit') {
+        title.textContent = 'Backup .JSON to Gmail Before Closing';
+        desc.innerHTML = `Download your latest <code>.json</code> file and send it to <strong>${GMAIL_BACKUP_EMAIL}</strong> so your Gmail filter auto-labels it under <strong>${GMAIL_BACKUP_LABEL}</strong>.`;
+      } else {
+        title.textContent = 'Welcome Back — Load Latest Gmail .JSON?';
+        desc.innerHTML = `Before starting, upload the latest <code>.json</code> backup from <strong>${GMAIL_BACKUP_EMAIL}</strong> (Label: <strong>${GMAIL_BACKUP_LABEL}</strong>), or continue with your current browser data.`;
+      }
+
+      updateGmailBackupIndicator();
+      modal.classList.add('open');
+    }
+
+    function dismissGmailModal() {
+      document.getElementById('gmailWorkflowModal')?.classList.remove('open');
+    }
+
+    function openGmailLabelFolder() {
+      const labelSlug = encodeURIComponent(GMAIL_BACKUP_LABEL);
+      const url = `https://mail.google.com/mail/u/0/#label/${labelSlug}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    function handleGmailJsonUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(String(e.target.result || '{}'));
+          appState = { ...JSON.parse(JSON.stringify(DEFAULT_STATE)), ...parsed };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+          hasUnsavedGmailBackup = false;
+          updateGmailBackupIndicator();
+          scheduleCloudPush();
+          scheduleOneDriveWrite();
+          renderAll();
+          dismissGmailModal();
+          showToast(`Restored latest JSON from ${GMAIL_BACKUP_LABEL}.`);
+        } catch (err) {
+          showToast('Invalid .JSON backup file.');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function triggerGmailBackupAndCompose() {
+      downloadJSONBackup();
+      hasUnsavedGmailBackup = false;
+      updateGmailBackupIndicator();
+
+      const stamp = new Date().toLocaleString('en-PH', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      const subject = encodeURIComponent(`[${GMAIL_BACKUP_LABEL}] Budget Management JSON Backup — ${stamp}`);
+      const body = encodeURIComponent(
+        `Attached is the latest Budget Management (2026–2027) JSON backup (${ONEDRIVE_DEFAULT_FILENAME}) saved on ${stamp}.\n\n` +
+        `Label: ${GMAIL_BACKUP_LABEL}\n` +
+        `Tip: Attach the downloaded "${ONEDRIVE_DEFAULT_FILENAME}" file from your Downloads folder before clicking Send.`
+      );
+      const gmailComposeUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(GMAIL_BACKUP_EMAIL)}&su=${subject}&body=${body}`;
+      window.open(gmailComposeUrl, '_blank', 'noopener,noreferrer');
+      dismissGmailModal();
+      showToast(`JSON downloaded! Attach it in the Gmail window to ${GMAIL_BACKUP_EMAIL}.`);
+    }
+
+    function maybePromptGmailOnStartup() {
+      if (gmailStartupPromptShown) return;
+      if (hasPinConfigured() && !sessionAppUnlocked) return;
+      gmailStartupPromptShown = true;
+      setTimeout(() => {
+        openGmailBackupModal('startup');
+      }, 250);
     }
 
     /* ==================== THEME & PRIVACY ==================== */
@@ -2113,6 +2590,7 @@
         sessionAppUnlocked = true;
         cancelPinOverlay();
         showToast('Workspace unlocked.');
+        maybePromptGmailOnStartup();
       }
     }
 
@@ -4421,6 +4899,8 @@
         restoreSavedOneDriveHandleOnBoot();
         if (hasPinConfigured() && !sessionAppUnlocked) {
           openPinLockScreen('unlock');
+        } else {
+          maybePromptGmailOnStartup();
         }
         const cfg = getCloudConfig();
         if (cfg.dbUrl && cfg.syncKey) {
@@ -4429,6 +4909,15 @@
         }
       } catch (err) {
         console.error('Initialization error:', err);
+      }
+    });
+
+    window.addEventListener('beforeunload', (e) => {
+      if (hasUnsavedGmailBackup) {
+        const msg = `Remember to back up your JSON file to ${GMAIL_BACKUP_EMAIL} (${GMAIL_BACKUP_LABEL}) before closing!`;
+        e.preventDefault();
+        e.returnValue = msg;
+        return msg;
       }
     });
 
